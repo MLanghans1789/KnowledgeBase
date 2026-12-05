@@ -10736,7 +10736,82 @@ function clearSketch(){if(confirm('Schreibfläche leeren?')){sketchSnapshot();le
 function saveSketch(){let c=document.getElementById('drawCanvas'),title=document.getElementById('sketchTitle').value.trim()||'Notiz';let entry={id:uid(),title,data:c.toDataURL('image/png')};db.sketches.unshift(entry);try{save()}catch(e){/* Cloud-Upload erfolgt separat; lokale Speicherkapazitaet kann begrenzt sein. */statusText('Lokaler Speicher voll · Cloud-Upload läuft')}if(cloudLoaded){uploadSketch(entry).then(()=>statusText('Handschrift in Cloud gespeichert')).catch(e=>{statusText('⚠ Handschrift nicht in Cloud gespeichert');alert('Handschrift konnte nicht hochgeladen werden. Bitte PNG herunterladen. '+e.message)})}render()}
 function downloadSketch(id){let x=db.sketches.find(z=>z.id===id);if(!x)return;let a=document.createElement('a');a.href=x.data;a.download='handschrift-'+id+'.png';a.click()}
 function deleteSketch(id){if(!confirm('Notiz löschen?'))return;db.sketches=db.sketches.filter(x=>x.id!==id);save();if(cloudLoaded)deleteCloudSketch(id).catch(e=>alert('Cloud-Löschen fehlgeschlagen: '+e.message));render()}
-function khSpotifySettings(){return `<div class="panel"><h3>Spotify · Podcasts</h3><p class="hint">Verbinde dein eigenes Spotify-Profil. Die Anmeldung erfolgt direkt bei Spotify. Deine Knowledge-Hub-Anmeldung bleibt unverändert.</p><div class="row"><button class="primary" onclick="khSpotifyConnect(this)">Mit Spotify verbinden</button></div><p id="khSpotifyStatus" role="status" aria-live="polite"></p></div>`}
+function khSpotifySettings(){
+ return `<section class="panel" aria-labelledby="khSpotifyHeading">
+  <h3 id="khSpotifyHeading">Spotify · Gespeicherte Folgen</h3>
+  <div class="row">
+   <button class="primary" type="button" onclick="khSpotifyLoadEpisodes(this)">Gespeicherte Folgen laden</button>
+   <button class="secondary" type="button" onclick="khSpotifyConnect(this)">Mit Spotify verbinden</button>
+  </div>
+  <p id="khSpotifyStatus" role="status" aria-live="polite"></p>
+  <p id="khSpotifyEpisodesStatus" role="status" aria-live="polite"></p>
+  <ul id="khSpotifyEpisodes" hidden></ul>
+  <button class="secondary" type="button" id="khSpotifyMore" onclick="khSpotifyLoadEpisodes(this)" hidden>Weitere Folgen laden</button>
+ </section>`;
+}
+async function khSpotifyLoadEpisodes(button){
+ const status=document.getElementById('khSpotifyEpisodesStatus');
+ const list=document.getElementById('khSpotifyEpisodes');
+ const more=document.getElementById('khSpotifyMore');
+ const load=button===more ? more.parentElement.querySelector('.primary') : button;
+ const offset=button===more ? Number(more.dataset.offset) : 0;
+ load.disabled=true;
+ more.disabled=true;
+ try{
+  if(!cloudSession?.access_token)throw Error('Bitte zuerst im Knowledge Hub anmelden.');
+  status.textContent='Gespeicherte Folgen werden geladen …';
+  await ensureToken();
+  if(!status.isConnected)return;
+  const query=new URLSearchParams({offset:String(offset)});
+  const response=await fetch(CLOUD_URL+'/functions/v1/spotify-episodes?'+query,{
+   method:'GET',headers:cloudHeaders(),cache:'no-store',redirect:'error'
+  });
+  if(!status.isConnected)return;
+  if(response.status===401)throw Error('Bitte erneut im Knowledge Hub anmelden.');
+  if(response.status===404)throw Error('Die Verbindung zum Spotify-Lesedienst ist noch nicht eingerichtet.');
+  if(response.status===409)throw Error('Bitte Spotify verbinden oder die Verbindung erneuern.');
+  if(response.status===403)throw Error('Spotify erlaubt den Zugriff auf die gespeicherten Folgen nicht.');
+  if(response.status===429)throw Error('Spotify erhält gerade zu viele Anfragen. Bitte versuche es später erneut.');
+  if(!response.ok)throw Error('Die gespeicherten Folgen konnten nicht geladen werden (HTTP '+response.status+').');
+  const data=await response.json();
+  if(!status.isConnected)return;
+  if(!Array.isArray(data?.items))throw Error('Der Spotify-Lesedienst hat keine gültige Folgenliste zurückgegeben.');
+  const rows=document.createDocumentFragment();
+  for(const episode of data.items){
+   if(typeof episode?.id!=='string'||!/^[a-zA-Z0-9]{22}$/.test(episode.id)||typeof episode.name!=='string')continue;
+   const row=document.createElement('li');
+   const link=document.createElement('a');
+   link.href='https://open.spotify.com/episode/'+episode.id;
+   link.target='_blank';
+   link.rel='noopener noreferrer';
+   link.textContent=episode.name;
+   row.append(link);
+   const details=[];
+   if(typeof episode.show==='string'&&episode.show)details.push(episode.show);
+   if(Number.isFinite(episode.durationMs)&&episode.durationMs>0)details.push(Math.max(1,Math.round(episode.durationMs/60000))+' Min.');
+   if(details.length){
+    const metadata=document.createElement('small');
+    metadata.className='muted';
+    metadata.textContent=' · '+details.join(' · ');
+    row.append(metadata);
+   }
+   rows.append(row);
+  }
+  if(offset===0)list.replaceChildren();
+  list.append(rows);
+  list.hidden=!list.childElementCount;
+  const next=Number.isSafeInteger(data.nextOffset)&&data.nextOffset>offset ? data.nextOffset : null;
+  more.hidden=next===null;
+  more.dataset.offset=next===null ? '' : String(next);
+  const count=list.childElementCount;
+  status.textContent=count===0 ? 'Keine gespeicherten Folgen gefunden.' : count+(count===1 ? ' gespeicherte Folge geladen.' : ' gespeicherte Folgen geladen.');
+ }catch(error){
+  if(status.isConnected)status.textContent=error instanceof TypeError ? 'Der Spotify-Lesedienst ist gerade nicht erreichbar.' : error.message;
+ }finally{
+  load.disabled=false;
+  more.disabled=false;
+ }
+}
 async function khSpotifyConnect(button){const status=document.getElementById('khSpotifyStatus');button.disabled=true;try{if(!cloudSession?.access_token)throw Error('Bitte zuerst im Knowledge Hub anmelden.');status.textContent='Spotify-Anmeldung wird vorbereitet …';await ensureToken();const response=await fetch(CLOUD_URL+'/functions/v1/spotify-auth',{method:'POST',headers:cloudHeaders(),body:'{}'});const data=await response.json();if(!response.ok)throw Error(typeof data.error==='string'?data.error:'Anmeldung konnte nicht gestartet werden ('+response.status+').');const url=new URL(data.url);if(url.origin!=='https://accounts.spotify.com'||url.pathname!=='/authorize')throw Error('Ungültige Spotify-Anmeldeadresse.');window.location.assign(url.href);}catch(e){status.textContent=e.message;button.disabled=false;}}
 function settings(){return title('Einstellungen & Export','Kontrolle über deine Informationen behalten.')+gcalSettings()+outlookSettings()+khSpotifySettings()+khIcsControls()+khCalendarArchivePanel()+trashPanel()+`<div class="panel"><h3>Lokale Datensicherung</h3><p>Ein lokales Backup sichert auch Diagramme und Handschrift. Löschen von Browserdaten kann sie entfernen. Exportiere regelmäßig eine Sicherung.</p><div class="row"><button class="primary" onclick="exportData()">JSON-Backup herunterladen</button><label class="secondary" style="cursor:pointer">JSON-Backup importieren<input type="file" accept="application/json,.json" onchange="importData(event)" style="display:none"></label></div></div><div class="panel"><h3>Cloud-Synchronisierung</h3><p>Cloud-Synchronisierung für Wissen, Aufgaben, Gewohnheiten, Links, Karteikarten und Mindmaps ist aktiviert. <strong>Diagramme bleiben lokal; Handschrift wird über privaten Supabase Storage synchronisiert</strong> und benötigen JSON-Backups. Notiz-Tags/Kategorien werden derzeit nicht synchronisiert.</p></div><div class="panel"><h3>Datenschutz</h3><p>Keine Analyse-Tracker und keine KI-Dienste. Externe Links werden nur beim Öffnen kontaktiert; die Diagrammvorschau lädt Mermaid über ein CDN.</p></div>`}function exportData(){const blob=new Blob([JSON.stringify({version:2,exportedAt:new Date().toISOString(),data:db},null,2)],{type:'application/json'});const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='knowledge-hub-backup-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}async function importData(e){const f=e.target.files[0];if(!f)return;try{let j=JSON.parse(await f.text());if(![1,2].includes(j.version)||!j.data||!['notes','tasks','links','cards','diagrams'].every(k=>Array.isArray(j.data[k])))throw Error('Unbekanntes Format');if(!confirm('Alle aktuellen Daten durch dieses Backup ersetzen?'))return;db=j.data;for(const k of Object.keys(initial))if(!Array.isArray(db[k]))db[k]=[];save();render();alert('Import abgeschlossen')}catch(err){alert('Import fehlgeschlagen: '+err.message)}}
 /* Knowledge Hub: bounded, previewed ICS snapshots. ICAL.js is bundled locally. */
