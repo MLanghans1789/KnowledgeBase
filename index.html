@@ -10765,13 +10765,19 @@ function khSpotifyEpisodeContent(view){
  const episodes=preview?state?.items.slice(0,3):state?.items;
  const status=state?.busy?'Gespeicherte Folgen werden geladen …':
   state?.error||(state?.loaded&&!state.items.length?'Keine gespeicherten Folgen gefunden.':'');
+ const playbackLabels=new Map([
+  ['played','Gehört'],
+  ['in_progress','Angefangen'],
+  ['unplayed','Noch nicht gehört']
+ ]);
  const rows=(episodes||[]).map(episode=>{
   const details=[episode.show];
   if(Number.isFinite(episode.durationMs)&&episode.durationMs>0){
    details.push(Math.max(1,Math.round(episode.durationMs/60000))+' Min.');
   }
+  const playbackLabel=playbackLabels.get(episode.playbackStatus)||'Hörstatus unbekannt';
   const metadata=details.filter(Boolean).join(' · ');
-  return `<li><a href="https://open.spotify.com/episode/${episode.id}" target="_blank" rel="noopener noreferrer">${esc(episode.name)}</a>${metadata?` <small class="muted">· ${esc(metadata)}</small>`:''}</li>`;
+  return `<li><a href="https://open.spotify.com/episode/${episode.id}" target="_blank" rel="noopener noreferrer">${esc(episode.name)}</a> <small> · <strong>${playbackLabel}</strong>${metadata?` <span class="muted">· ${esc(metadata)}</span>`:''}</small></li>`;
  }).join('');
  const canLoadMore=!preview&&state&&state.nextOffset!==null;
  return `<div class="row">
