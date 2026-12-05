@@ -10245,7 +10245,7 @@ async function khWeatherLoad(force=false){
 setInterval(()=>{if(document.visibilityState==='visible'&&document.getElementById('khWeather'))khWeatherLoad()},60000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&document.getElementById('khWeather'))khWeatherLoad()});
 
-const KEY='knowledge-hub-v1';const initial={notes:[{id:'demo1',title:'Was ist Co-Kriging?',category:'Geostatistik',tags:'Interpolation, QGIS',content:'Co-Kriging nutzt zusätzlich zur Zielvariablen räumlich korrelierte Hilfsvariablen. Beispiel für einen Wissenseintrag.',created:'2026-10-18'}],tasks:[{id:'t1',title:'Fachartikel zu Foundation Models lesen',done:false,due:'',category:'Fernerkundung'}],links:[{id:'l1',title:'Copernicus Data Space',url:'https://dataspace.copernicus.eu',category:'Fernerkundung',notes:'Zugang zu Copernicus-Daten',kind:'Weblink'}],cards:[{id:'c1',front:'Was bedeutet Bootstrapping beim Random Forest?',back:'Ziehen von Trainingsstichproben mit Zurücklegen, für jeden Baum separat.',deck:'Machine Learning',due:'2026-10-18',interval:0,repetitions:0}],maps:[{id:'map1',title:'Meine erste Mindmap',nodes:[{id:'n1',text:'Wissensdatenbank',x:220,y:120},{id:'n2',text:'Fachartikel',x:40,y:260},{id:'n3',text:'Lernkarten',x:370,y:270}],edges:[['n1','n2'],['n1','n3']]}],books:[],sketches:[],habits:[],chartTables:[],labelPalette:[],projectRecords:[],topicRecords:[],relations:[],appointments:[],calendarArchives:[],icsSources:[],trash:[],deletedMarks:[],diagrams:[{id:'d1',title:'Beispiel: Forschungsworkflow',category:'Methoden',source:'flowchart LR\n A[Fragestellung] --> B[Daten]\n B --> C[Analyse]\n C --> D[Ergebnis]'}]};let db;try{db=JSON.parse(khStorage.getItem(KEY))||structuredClone(initial)}catch{db=structuredClone(initial)};for(const k of Object.keys(initial))if(!Array.isArray(db[k]))db[k]=[];let taskOpen=null;let noteView="graph",selectedNote=null;let page='dashboard',editId=null,showAnswer=false,cardIndex=0,search='',taskView='all',taskProject='all',cardTopic='all',cardMode='all',globalQuery='',calendarOffset=0;let calendarMode='month',calendarAnchor=new Date().toLocaleDateString('en-CA'),quickTaskDate=null;const sections=[['dashboard','⌂ Dashboard'],['tasks','☑ Aufgaben & Kalender'],['appointments','◷ Termine'],['projectRecords','◈ Projekte'],['topicRecords','◇ Themen'],['notes','▤ Wissen'],['cards','▣ Lernen'],['settings','⚙ Einstellungen']];const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const uid=()=>crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random());const today=()=>new Date().toLocaleDateString('en-CA');function save(){khStorage.setItem(KEY,JSON.stringify(db));khStorage.setItem(KEY+'-pending-sync',JSON.stringify({at:Date.now(),data:db}));scheduleCloudSave()}function go(p){page=p;editId=null;search='';window.khPendingAttachment=null;render()}function render(){khRichSelections.clear();gcalEvents=[...gcalEvents.filter(e=>e._provider!=='outlook-ics'),...khIcsDisplayEvents()];document.getElementById('nav').innerHTML=sections.map(([k,t])=>`<button class="${(page===k||(k==='notes'&&page==='books'))?'active':''}" onclick="go('${k}')">${t}</button>`).join('');document.getElementById('main').innerHTML=({dashboard,notes,books,projects,tasks,habits,links,cards,diagrams,maps,sketches,settings,globalResults,projectRecords,topicRecords,appointments})[page]();if(page==='maps')setupMap();if(page==='notes'&&noteView==='graph')setupNoteDrag();if(page==='sketches')setupSketch();document.getElementById('globalSearch').value=globalQuery;khShowEditorDialog();khShowCalendarDialog();if(page==='dashboard')khWeatherLoad();}function globalSearchChanged(){page='globalResults';editId=null;render();let e=document.getElementById('globalSearch');e.focus();e.setSelectionRange(e.value.length,e.value.length)}function title(t,s){return `<div class="top"><div><h2>${t}</h2><p class="muted">${s}</p></div></div>`}function empty(){return '<div class="empty">Noch keine Einträge vorhanden.</div>'}function tags(s){return String(s||'').split(',').filter(Boolean).map(t=>`<span class="pill">${esc(t.trim())}</span>`).join('')}function dashboard(){return title('Dein Knowledge Hub','Projekte, Themen, Wissen, Termine und Aufgaben an einem Ort.')+`<div class="row"><button class="primary" onclick="quickCreate()">+ Neu</button><button class="secondary" onclick="go('projectRecords')">Projekte</button><button class="secondary" onclick="go('topicRecords')">Themen</button><button class="secondary" onclick="khOpenWeekCalendar()">Kalender · Woche</button><button class="secondary" onclick="khOpenWhateverDiagram()">Diagramm „Whatever“</button><button class="secondary" onclick="go('habits')">Gewohnheiten</button></div>`+`<div class="cards">${[['Wissenseinträge',db.notes.length,'notes'],['Offene Aufgaben',db.tasks.filter(x=>!x.done&&(x.repeat||(x.repeat_weekly?'weekly':'never'))==='never').length,'tasks'],['Links & PDFs',db.links.length,'links'],['Karteikarten',db.cards.length,'cards']].map(([l,n,p])=>`<div class="metric" onclick="go('${p}')" style="cursor:pointer"><strong>${n}</strong>${l}</div>`).join('')}</div>${khWeatherPanel()}<div class="panel"><h3>Offene Aufgaben</h3>${db.tasks.filter(x=>!x.done).slice(0,5).map(x=>`<div class="item">☐ ${esc(x.title)}</div>`).join('')||empty()}</div><div class="panel"><h3>Zu wiederholende Karteikarten</h3><p>${db.cards.filter(c=>(c.due||today())<=today()).length} Karte(n) sind heute fällig.</p><button class="primary" onclick="go('cards')">Jetzt lernen</button></div>`}function filtered(arr){return arr.filter(x=>JSON.stringify(x).toLowerCase().includes(search.toLowerCase()))}function toolbar(label){return `<div class="row"><input style="flex:1;min-width:160px" aria-label="Suche" placeholder="Sammlung durchsuchen" value="${esc(search)}" oninput="search=this.value;renderKeepFocus()"><button class="primary" onclick="editId='new';render()">+ ${label}</button></div>`}function renderKeepFocus(){const pos=document.activeElement.selectionStart;render();const e=document.querySelector('input[aria-label="Suche"]');e.focus();e.setSelectionRange(pos,pos)}function formFor(kind,fields){const x=editId==='new'?{}:db[kind].find(z=>z.id===editId)||{};return `<div class="panel"><h3>${editId==='new'?'Neu anlegen':'Bearbeiten'}</h3><form class="form" onsubmit="submitEntry(event,'${kind}')">${kind==='tasks'&&x.id?`<label class="kh-toggle"><input type="checkbox" ${x.done?'checked':''} onchange="khToggleTaskFromEditor(this)"> Als erledigt markieren</label><p class="hint">Beim Abhaken werden auch deine Änderungen im Formular gespeichert. Bei wiederkehrenden Aufgaben wird der nächste Termin gesetzt.</p>`:''}${kind==='tasks'&&x.id?khTaskPopupSubtasks(x):''}${fields.map(([name,label,type,required])=>kind==='tasks'&&name==='notes'?khRichNoteField('khTaskNotes','notes',x.notes,label):`<label>${label}${type==='textarea'?`<textarea name="${name}" ${required?'required':''}>${esc(x[name])}</textarea>`:kind==='cards'&&name==='interval'?`<input name="interval" type="number" min="0" max="36500" step="1" required value="${esc(x.interval??0)}">`:name==='repeat' ? `<select name="repeat">${[['never','Nie'],['daily','Täglich'],['weekly','Wöchentlich'],['monthly','Monatlich'],['yearly','Jährlich']].map(([v,t])=>`<option value="${v}" ${(x.repeat|| (x.repeat_weekly?'weekly':'never'))===v?'selected':''}>${t}</option>`).join('')}</select>` : `<input name="${name}" ${kind==='tasks'&&name==='category'?'list="khProjectNames"':''} type="${type||'text'}" value="${esc(kind==='tasks'&&name==='due'&&editId==='new'&&quickTaskDate?quickTaskDate:x[name])}" ${required?'required':''}>`}</label>`).join('')}<div class="row"><button class="primary">Speichern</button><button type="button" class="secondary" onclick="editId=null;render()">Abbrechen</button></div></form></div>`}function topicPicker(selectedIds=[],field='topicIds'){const ids=new Set(selectedIds);return `<fieldset class="kh-topic-picker"><legend>Themen zuordnen (mehrere möglich)</legend>${db.topicRecords.length?db.topicRecords.map(t=>`<label><input type="checkbox" name="${field}" value="${esc(t.id)}" ${ids.has(t.id)?'checked':''}> ${esc(t.title)}</label>`).join(''):'<span class="hint">Lege zunächst unter „Themen“ ein Thema an.</span>'}</fieldset>`}
+const KEY='knowledge-hub-v1';const initial={notes:[{id:'demo1',title:'Was ist Co-Kriging?',category:'Geostatistik',tags:'Interpolation, QGIS',content:'Co-Kriging nutzt zusätzlich zur Zielvariablen räumlich korrelierte Hilfsvariablen. Beispiel für einen Wissenseintrag.',created:'2026-10-18'}],tasks:[{id:'t1',title:'Fachartikel zu Foundation Models lesen',done:false,due:'',category:'Fernerkundung'}],links:[{id:'l1',title:'Copernicus Data Space',url:'https://dataspace.copernicus.eu',category:'Fernerkundung',notes:'Zugang zu Copernicus-Daten',kind:'Weblink'}],cards:[{id:'c1',front:'Was bedeutet Bootstrapping beim Random Forest?',back:'Ziehen von Trainingsstichproben mit Zurücklegen, für jeden Baum separat.',deck:'Machine Learning',due:'2026-10-18',interval:0,repetitions:0}],maps:[{id:'map1',title:'Meine erste Mindmap',nodes:[{id:'n1',text:'Wissensdatenbank',x:220,y:120},{id:'n2',text:'Fachartikel',x:40,y:260},{id:'n3',text:'Lernkarten',x:370,y:270}],edges:[['n1','n2'],['n1','n3']]}],books:[],sketches:[],habits:[],chartTables:[],labelPalette:[],projectRecords:[],topicRecords:[],relations:[],appointments:[],calendarArchives:[],icsSources:[],trash:[],deletedMarks:[],diagrams:[{id:'d1',title:'Beispiel: Forschungsworkflow',category:'Methoden',source:'flowchart LR\n A[Fragestellung] --> B[Daten]\n B --> C[Analyse]\n C --> D[Ergebnis]'}]};let db;try{db=JSON.parse(khStorage.getItem(KEY))||structuredClone(initial)}catch{db=structuredClone(initial)};for(const k of Object.keys(initial))if(!Array.isArray(db[k]))db[k]=[];let taskOpen=null;let noteView="graph",selectedNote=null;let page='dashboard',editId=null,showAnswer=false,cardIndex=0,search='',taskView='all',taskProject='all',cardTopic='all',cardMode='all',globalQuery='',calendarOffset=0;let calendarMode='month',calendarAnchor=new Date().toLocaleDateString('en-CA'),quickTaskDate=null;const sections=[['dashboard','⌂ Dashboard'],['tasks','☑ Aufgaben & Kalender'],['appointments','◷ Termine'],['projectRecords','◈ Projekte'],['topicRecords','◇ Themen'],['notes','▤ Wissen'],['cards','▣ Lernen'],['settings','⚙ Einstellungen']];const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const uid=()=>crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random());const today=()=>new Date().toLocaleDateString('en-CA');function save(){khStorage.setItem(KEY,JSON.stringify(db));khStorage.setItem(KEY+'-pending-sync',JSON.stringify({at:Date.now(),data:db}));scheduleCloudSave()}function go(p){page=p;editId=null;search='';window.khPendingAttachment=null;render()}function render(){khRichSelections.clear();gcalEvents=[...gcalEvents.filter(e=>e._provider!=='outlook-ics'),...khIcsDisplayEvents()];document.getElementById('nav').innerHTML=sections.map(([k,t])=>`<button class="${(page===k||(k==='notes'&&['books','podcasts'].includes(page)))?'active':''}" onclick="go('${k}')">${t}</button>`).join('');document.getElementById('main').innerHTML=({dashboard,notes,books,podcasts,projects,tasks,habits,links,cards,diagrams,maps,sketches,settings,globalResults,projectRecords,topicRecords,appointments})[page]();if(page==='maps')setupMap();if(page==='notes'&&noteView==='graph')setupNoteDrag();if(page==='sketches')setupSketch();document.getElementById('globalSearch').value=globalQuery;khShowEditorDialog();khShowCalendarDialog();if(page==='dashboard')khWeatherLoad();}function globalSearchChanged(){page='globalResults';editId=null;render();let e=document.getElementById('globalSearch');e.focus();e.setSelectionRange(e.value.length,e.value.length)}function title(t,s){return `<div class="top"><div><h2>${t}</h2><p class="muted">${s}</p></div></div>`}function empty(){return '<div class="empty">Noch keine Einträge vorhanden.</div>'}function tags(s){return String(s||'').split(',').filter(Boolean).map(t=>`<span class="pill">${esc(t.trim())}</span>`).join('')}function dashboard(){return title('Dein Knowledge Hub','Projekte, Themen, Wissen, Termine und Aufgaben an einem Ort.')+`<div class="row"><button class="primary" onclick="quickCreate()">+ Neu</button><button class="secondary" onclick="go('projectRecords')">Projekte</button><button class="secondary" onclick="go('topicRecords')">Themen</button><button class="secondary" onclick="khOpenWeekCalendar()">Kalender · Woche</button><button class="secondary" onclick="khOpenWhateverDiagram()">Diagramm „Whatever“</button><button class="secondary" onclick="go('habits')">Gewohnheiten</button></div>`+`<div class="cards">${[['Wissenseinträge',db.notes.length,'notes'],['Offene Aufgaben',db.tasks.filter(x=>!x.done&&(x.repeat||(x.repeat_weekly?'weekly':'never'))==='never').length,'tasks'],['Links & PDFs',db.links.length,'links'],['Karteikarten',db.cards.length,'cards']].map(([l,n,p])=>`<div class="metric" onclick="go('${p}')" style="cursor:pointer"><strong>${n}</strong>${l}</div>`).join('')}</div>${khWeatherPanel()}${khSpotifyPanel('dashboard')}<div class="panel"><h3>Offene Aufgaben</h3>${db.tasks.filter(x=>!x.done).slice(0,5).map(x=>`<div class="item">☐ ${esc(x.title)}</div>`).join('')||empty()}</div><div class="panel"><h3>Zu wiederholende Karteikarten</h3><p>${db.cards.filter(c=>(c.due||today())<=today()).length} Karte(n) sind heute fällig.</p><button class="primary" onclick="go('cards')">Jetzt lernen</button></div>`}function filtered(arr){return arr.filter(x=>JSON.stringify(x).toLowerCase().includes(search.toLowerCase()))}function toolbar(label){return `<div class="row"><input style="flex:1;min-width:160px" aria-label="Suche" placeholder="Sammlung durchsuchen" value="${esc(search)}" oninput="search=this.value;renderKeepFocus()"><button class="primary" onclick="editId='new';render()">+ ${label}</button></div>`}function renderKeepFocus(){const pos=document.activeElement.selectionStart;render();const e=document.querySelector('input[aria-label="Suche"]');e.focus();e.setSelectionRange(pos,pos)}function formFor(kind,fields){const x=editId==='new'?{}:db[kind].find(z=>z.id===editId)||{};return `<div class="panel"><h3>${editId==='new'?'Neu anlegen':'Bearbeiten'}</h3><form class="form" onsubmit="submitEntry(event,'${kind}')">${kind==='tasks'&&x.id?`<label class="kh-toggle"><input type="checkbox" ${x.done?'checked':''} onchange="khToggleTaskFromEditor(this)"> Als erledigt markieren</label><p class="hint">Beim Abhaken werden auch deine Änderungen im Formular gespeichert. Bei wiederkehrenden Aufgaben wird der nächste Termin gesetzt.</p>`:''}${kind==='tasks'&&x.id?khTaskPopupSubtasks(x):''}${fields.map(([name,label,type,required])=>kind==='tasks'&&name==='notes'?khRichNoteField('khTaskNotes','notes',x.notes,label):`<label>${label}${type==='textarea'?`<textarea name="${name}" ${required?'required':''}>${esc(x[name])}</textarea>`:kind==='cards'&&name==='interval'?`<input name="interval" type="number" min="0" max="36500" step="1" required value="${esc(x.interval??0)}">`:name==='repeat' ? `<select name="repeat">${[['never','Nie'],['daily','Täglich'],['weekly','Wöchentlich'],['monthly','Monatlich'],['yearly','Jährlich']].map(([v,t])=>`<option value="${v}" ${(x.repeat|| (x.repeat_weekly?'weekly':'never'))===v?'selected':''}>${t}</option>`).join('')}</select>` : `<input name="${name}" ${kind==='tasks'&&name==='category'?'list="khProjectNames"':''} type="${type||'text'}" value="${esc(kind==='tasks'&&name==='due'&&editId==='new'&&quickTaskDate?quickTaskDate:x[name])}" ${required?'required':''}>`}</label>`).join('')}<div class="row"><button class="primary">Speichern</button><button type="button" class="secondary" onclick="editId=null;render()">Abbrechen</button></div></form></div>`}function topicPicker(selectedIds=[],field='topicIds'){const ids=new Set(selectedIds);return `<fieldset class="kh-topic-picker"><legend>Themen zuordnen (mehrere möglich)</legend>${db.topicRecords.length?db.topicRecords.map(t=>`<label><input type="checkbox" name="${field}" value="${esc(t.id)}" ${ids.has(t.id)?'checked':''}> ${esc(t.title)}</label>`).join(''):'<span class="hint">Lege zunächst unter „Themen“ ein Thema an.</span>'}</fieldset>`}
 function noteTopicIds(id){const n=db.notes.find(x=>x.id===id);return [...new Set([...(n?.topicIds||[]),...relatedTo('notes',id,'topicRecords').map(x=>x.id)])]}
 function khCleanNoteHtml(html){const doc=new DOMParser().parseFromString(String(html||''),'text/html');const root=doc.body;const allowed=new Set(['DIV','P','BR','B','STRONG','I','EM','U','UL','OL','LI','H2','H3','H4','SPAN']);function clean(node){if(node.nodeType===3)return document.createTextNode(node.textContent||'');if(node.nodeType!==1||['SCRIPT','STYLE','IFRAME','OBJECT','SVG','MATH'].includes(node.tagName))return document.createTextNode('');const tag=allowed.has(node.tagName)?node.tagName.toLowerCase():'span';const out=document.createElement(tag);if(node.style.color||node.tagName==='FONT'&&node.getAttribute('color')){const c=node.style.color||node.getAttribute('color');if(/^(#[0-9a-f]{3,8}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))$/i.test(c))out.style.color=c}for(const child of node.childNodes)out.appendChild(clean(child));return out}const safe=document.createElement('div');for(const child of root.childNodes)safe.appendChild(clean(child));return safe.innerHTML}
 function khNoteDisplay(value){const v=String(value||'');return /<\/?(?:div|p|br|b|strong|i|em|u|ul|ol|li|h[234]|span|font)\b/i.test(v)?khCleanNoteHtml(v):esc(v).replace(/\n/g,'<br>')}
@@ -10354,7 +10354,7 @@ function books(){return title('Bücherliste','Ein Platz für gelesene Bücher un
 function khBookForm(){const x=editId==='new'?{}:db.books.find(b=>b.id===editId)||{};return `<div class="panel"><h3>${editId==='new'?'Buch hinzufügen':esc(x.title||'Buch bearbeiten')}</h3><form class="form" onsubmit="submitEntry(event,'books')"><div class="split"><label>Autor<input name="author" required value="${esc(x.author||'')}" autocomplete="off"></label><label>Titel<input name="title" required value="${esc(x.title||'')}"></label></div><label>Datum<input name="date" type="date" required value="${esc(x.date||today())}"></label>${khRichNoteField('khBookNotes','notes',x.notes,'Meine Notizen')}<div class="row kh-book-actions"><button class="primary">Speichern</button><button type="button" class="secondary" onclick="editId=null;render()">Abbrechen</button>${x.id?'<button type="button" class="danger" onclick="khDeleteOpenBook()">Buch löschen</button>':''}</div></form></div>`}
 function khDeleteOpenBook(){const id=editId;if(!db.books.some(b=>b.id===id))return;del('books',id);if(!db.books.some(b=>b.id===id)){editId=null;render()}}
 function khPracticeCard(id){cardMode='all';cardIndex=db.cards.filter(x=>cardTopic==='all'||(x.deck||'Allgemein')===cardTopic).findIndex(x=>x.id===id);showAnswer=false;render();document.querySelector('.flash')?.scrollIntoView({block:'center',behavior:'smooth'})}
-function knowledgeTools(){return `<div class="row viewtabs"><button class="secondary" onclick="go('books')">Bücherliste</button><button class="secondary" onclick="go('links')">Quellen & PDFs</button><button class="secondary" onclick="go('diagrams')">Diagramme</button><button class="secondary" onclick="go('maps')">Mindmaps</button><button class="secondary" onclick="go('sketches')">Handschrift</button><button class="secondary" onclick="go('habits')">Gewohnheiten</button></div>`}
+function knowledgeTools(){return `<div class="row viewtabs"><button class="secondary" onclick="go('books')">Bücherliste</button><button class="secondary" onclick="go('podcasts')">Podcasts</button><button class="secondary" onclick="go('links')">Quellen & PDFs</button><button class="secondary" onclick="go('diagrams')">Diagramme</button><button class="secondary" onclick="go('maps')">Mindmaps</button><button class="secondary" onclick="go('sketches')">Handschrift</button><button class="secondary" onclick="go('habits')">Gewohnheiten</button></div>`}
 function quickCreate(){let choice=khPrompt('Was möchtest du anlegen?\n1 Aufgabe\n2 Wissenseintrag\n3 Projekt\n4 Thema\n5 Quelle\n6 Termin','1');let kind={'1':'tasks','2':'notes','3':'projectRecords','4':'topicRecords','5':'links','6':'appointments'}[choice];if(kind==='appointments'){khNewAppointment();return;}if(kind){go(kind);editId='new';render()}}
 
 let projectFilter='all';
@@ -10736,84 +10736,100 @@ function clearSketch(){if(confirm('Schreibfläche leeren?')){sketchSnapshot();le
 function saveSketch(){let c=document.getElementById('drawCanvas'),title=document.getElementById('sketchTitle').value.trim()||'Notiz';let entry={id:uid(),title,data:c.toDataURL('image/png')};db.sketches.unshift(entry);try{save()}catch(e){/* Cloud-Upload erfolgt separat; lokale Speicherkapazitaet kann begrenzt sein. */statusText('Lokaler Speicher voll · Cloud-Upload läuft')}if(cloudLoaded){uploadSketch(entry).then(()=>statusText('Handschrift in Cloud gespeichert')).catch(e=>{statusText('⚠ Handschrift nicht in Cloud gespeichert');alert('Handschrift konnte nicht hochgeladen werden. Bitte PNG herunterladen. '+e.message)})}render()}
 function downloadSketch(id){let x=db.sketches.find(z=>z.id===id);if(!x)return;let a=document.createElement('a');a.href=x.data;a.download='handschrift-'+id+'.png';a.click()}
 function deleteSketch(id){if(!confirm('Notiz löschen?'))return;db.sketches=db.sketches.filter(x=>x.id!==id);save();if(cloudLoaded)deleteCloudSketch(id).catch(e=>alert('Cloud-Löschen fehlgeschlagen: '+e.message));render()}
-function khSpotifySettings(){
+let khSpotifyEpisodes = null;
+function khSpotifyEpisodeState(){
+ const user=cloudSession?.user?.id|| (cloudSession && khSyncUser);
+ if(!user)return null;
+ if(khSpotifyEpisodes?.user!==user){
+  khSpotifyEpisodes={user,items:[],nextOffset:null,loaded:false,busy:false,error:''};
+ }
+ return khSpotifyEpisodes;
+}
+function podcasts(){
+ return title('Podcasts','Deine Spotify-Bibliothek')+
+  `<div class="row"><button class="secondary" type="button" onclick="go('notes')">Zurück zu Wissen</button></div>`+
+  khSpotifyPanel('podcasts');
+}
+function khSpotifyPanel(view){
+ const heading=view==='dashboard'?'Podcasts':'Spotify · Gespeicherte Folgen';
  return `<section class="panel" aria-labelledby="khSpotifyHeading">
-  <h3 id="khSpotifyHeading">Spotify · Gespeicherte Folgen</h3>
-  <div class="row">
-   <button class="primary" type="button" onclick="khSpotifyLoadEpisodes(this)">Gespeicherte Folgen laden</button>
-   <button class="secondary" type="button" onclick="khSpotifyConnect(this)">Mit Spotify verbinden</button>
-  </div>
-  <p id="khSpotifyStatus" role="status" aria-live="polite"></p>
-  <p id="khSpotifyEpisodesStatus" role="status" aria-live="polite"></p>
-  <ul id="khSpotifyEpisodes" hidden></ul>
-  <button class="secondary" type="button" id="khSpotifyMore" onclick="khSpotifyLoadEpisodes(this)" hidden>Weitere Folgen laden</button>
+  <h3 id="khSpotifyHeading">${heading}</h3>
+  <div id="khSpotifyEpisodePanel" data-view="${view}">${khSpotifyEpisodeContent(view)}</div>
+  ${view==='settings'?`<button class="secondary" type="button" onclick="khSpotifyConnect(this)">Mit Spotify verbinden</button>
+   <p id="khSpotifyStatus" role="status" aria-live="polite"></p>`:''}
  </section>`;
 }
-async function khSpotifyLoadEpisodes(button){
- const status=document.getElementById('khSpotifyEpisodesStatus');
- const list=document.getElementById('khSpotifyEpisodes');
- const more=document.getElementById('khSpotifyMore');
- const load=button===more ? more.parentElement.querySelector('.primary') : button;
- const offset=button===more ? Number(more.dataset.offset) : 0;
- load.disabled=true;
- more.disabled=true;
+function khSpotifyEpisodeContent(view){
+ const state=khSpotifyEpisodeState();
+ const preview=view==='dashboard';
+ const episodes=preview?state?.items.slice(0,3):state?.items;
+ const status=state?.busy?'Gespeicherte Folgen werden geladen …':
+  state?.error||(state?.loaded&&!state.items.length?'Keine gespeicherten Folgen gefunden.':'');
+ const rows=(episodes||[]).map(episode=>{
+  const details=[episode.show];
+  if(Number.isFinite(episode.durationMs)&&episode.durationMs>0){
+   details.push(Math.max(1,Math.round(episode.durationMs/60000))+' Min.');
+  }
+  const metadata=details.filter(Boolean).join(' · ');
+  return `<li><a href="https://open.spotify.com/episode/${episode.id}" target="_blank" rel="noopener noreferrer">${esc(episode.name)}</a>${metadata?` <small class="muted">· ${esc(metadata)}</small>`:''}</li>`;
+ }).join('');
+ const canLoadMore=!preview&&state&&state.nextOffset!==null;
+ return `<div class="row">
+  <button class="primary" type="button" data-spotify-action="load" onclick="khSpotifyLoadEpisodes()" aria-disabled="${Boolean(state?.busy)}">${state?.loaded?'Folgen neu laden':'Gespeicherte Folgen laden'}</button>
+  ${preview?`<button class="secondary" type="button" onclick="go('podcasts')">Podcast-Ansicht öffnen</button>`:''}
+ </div>
+ <p role="status" aria-live="polite">${esc(status)}</p>
+ ${rows?`<ul>${rows}</ul>`:''}
+ ${canLoadMore?`<button class="secondary" type="button" data-spotify-action="more" onclick="khSpotifyLoadEpisodes(true)" aria-disabled="${state.busy}">Weitere Folgen laden</button>`:''}`;
+}
+function khSpotifyRenderEpisodes(){
+ const panel=document.getElementById('khSpotifyEpisodePanel');
+ if(!panel)return;
+ const action=panel.contains(document.activeElement)?document.activeElement.dataset.spotifyAction:null;
+ panel.innerHTML=khSpotifyEpisodeContent(panel.dataset.view);
+ if(action)(panel.querySelector('[data-spotify-action="'+action+'"]')||panel.querySelector('[data-spotify-action="load"]'))?.focus();
+}
+async function khSpotifyLoadEpisodes(loadMore=false){
+ const state=khSpotifyEpisodeState();
+ if(!state||state.busy||(loadMore&&state.nextOffset===null))return;
+ const offset=loadMore?state.nextOffset:0;
+ state.busy=true;
+ state.error='';
+ khSpotifyRenderEpisodes();
  try{
-  if(!cloudSession?.access_token)throw Error('Bitte zuerst im Knowledge Hub anmelden.');
-  status.textContent='Gespeicherte Folgen werden geladen …';
   await ensureToken();
-  if(!status.isConnected)return;
+  if(khSpotifyEpisodeState()!==state)return;
   const query=new URLSearchParams({offset:String(offset)});
   const response=await fetch(CLOUD_URL+'/functions/v1/spotify-episodes?'+query,{
    method:'GET',headers:cloudHeaders(),cache:'no-store',redirect:'error'
   });
-  if(!status.isConnected)return;
   if(response.status===401)throw Error('Bitte erneut im Knowledge Hub anmelden.');
   if(response.status===404)throw Error('Die Verbindung zum Spotify-Lesedienst ist noch nicht eingerichtet.');
-  if(response.status===409)throw Error('Bitte Spotify verbinden oder die Verbindung erneuern.');
+  if(response.status===409)throw Error('Bitte Spotify in den Einstellungen verbinden oder die Verbindung erneuern.');
   if(response.status===403)throw Error('Spotify erlaubt den Zugriff auf die gespeicherten Folgen nicht.');
   if(response.status===429)throw Error('Spotify erhält gerade zu viele Anfragen. Bitte versuche es später erneut.');
   if(!response.ok)throw Error('Die gespeicherten Folgen konnten nicht geladen werden (HTTP '+response.status+').');
   const data=await response.json();
-  if(!status.isConnected)return;
+  if(khSpotifyEpisodeState()!==state)return;
   if(!Array.isArray(data?.items))throw Error('Der Spotify-Lesedienst hat keine gültige Folgenliste zurückgegeben.');
-  const rows=document.createDocumentFragment();
-  for(const episode of data.items){
-   if(typeof episode?.id!=='string'||!/^[a-zA-Z0-9]{22}$/.test(episode.id)||typeof episode.name!=='string')continue;
-   const row=document.createElement('li');
-   const link=document.createElement('a');
-   link.href='https://open.spotify.com/episode/'+episode.id;
-   link.target='_blank';
-   link.rel='noopener noreferrer';
-   link.textContent=episode.name;
-   row.append(link);
-   const details=[];
-   if(typeof episode.show==='string'&&episode.show)details.push(episode.show);
-   if(Number.isFinite(episode.durationMs)&&episode.durationMs>0)details.push(Math.max(1,Math.round(episode.durationMs/60000))+' Min.');
-   if(details.length){
-    const metadata=document.createElement('small');
-    metadata.className='muted';
-    metadata.textContent=' · '+details.join(' · ');
-    row.append(metadata);
-   }
-   rows.append(row);
-  }
-  if(offset===0)list.replaceChildren();
-  list.append(rows);
-  list.hidden=!list.childElementCount;
-  const next=Number.isSafeInteger(data.nextOffset)&&data.nextOffset>offset ? data.nextOffset : null;
-  more.hidden=next===null;
-  more.dataset.offset=next===null ? '' : String(next);
-  const count=list.childElementCount;
-  status.textContent=count===0 ? 'Keine gespeicherten Folgen gefunden.' : count+(count===1 ? ' gespeicherte Folge geladen.' : ' gespeicherte Folgen geladen.');
+  const items=data.items.filter(episode=>typeof episode?.id==='string'&&/^[a-zA-Z0-9]{22}$/.test(episode.id)&&typeof episode.name==='string');
+  const seen=new Set();
+  state.items=(loadMore?[...state.items,...items]:items).filter(episode=>{
+   if(seen.has(episode.id))return false;
+   seen.add(episode.id);
+   return true;
+  });
+  state.nextOffset=Number.isSafeInteger(data.nextOffset)&&data.nextOffset>offset?data.nextOffset:null;
+  state.loaded=true;
  }catch(error){
-  if(status.isConnected)status.textContent=error instanceof TypeError ? 'Der Spotify-Lesedienst ist gerade nicht erreichbar.' : error.message;
+  state.error=error instanceof TypeError?'Der Spotify-Lesedienst ist gerade nicht erreichbar.':error.message;
  }finally{
-  load.disabled=false;
-  more.disabled=false;
+  state.busy=false;
+  if(khSpotifyEpisodeState()===state)khSpotifyRenderEpisodes();
  }
 }
 async function khSpotifyConnect(button){const status=document.getElementById('khSpotifyStatus');button.disabled=true;try{if(!cloudSession?.access_token)throw Error('Bitte zuerst im Knowledge Hub anmelden.');status.textContent='Spotify-Anmeldung wird vorbereitet …';await ensureToken();const response=await fetch(CLOUD_URL+'/functions/v1/spotify-auth',{method:'POST',headers:cloudHeaders(),body:'{}'});const data=await response.json();if(!response.ok)throw Error(typeof data.error==='string'?data.error:'Anmeldung konnte nicht gestartet werden ('+response.status+').');const url=new URL(data.url);if(url.origin!=='https://accounts.spotify.com'||url.pathname!=='/authorize')throw Error('Ungültige Spotify-Anmeldeadresse.');window.location.assign(url.href);}catch(e){status.textContent=e.message;button.disabled=false;}}
-function settings(){return title('Einstellungen & Export','Kontrolle über deine Informationen behalten.')+gcalSettings()+outlookSettings()+khSpotifySettings()+khIcsControls()+khCalendarArchivePanel()+trashPanel()+`<div class="panel"><h3>Lokale Datensicherung</h3><p>Ein lokales Backup sichert auch Diagramme und Handschrift. Löschen von Browserdaten kann sie entfernen. Exportiere regelmäßig eine Sicherung.</p><div class="row"><button class="primary" onclick="exportData()">JSON-Backup herunterladen</button><label class="secondary" style="cursor:pointer">JSON-Backup importieren<input type="file" accept="application/json,.json" onchange="importData(event)" style="display:none"></label></div></div><div class="panel"><h3>Cloud-Synchronisierung</h3><p>Cloud-Synchronisierung für Wissen, Aufgaben, Gewohnheiten, Links, Karteikarten und Mindmaps ist aktiviert. <strong>Diagramme bleiben lokal; Handschrift wird über privaten Supabase Storage synchronisiert</strong> und benötigen JSON-Backups. Notiz-Tags/Kategorien werden derzeit nicht synchronisiert.</p></div><div class="panel"><h3>Datenschutz</h3><p>Keine Analyse-Tracker und keine KI-Dienste. Externe Links werden nur beim Öffnen kontaktiert; die Diagrammvorschau lädt Mermaid über ein CDN.</p></div>`}function exportData(){const blob=new Blob([JSON.stringify({version:2,exportedAt:new Date().toISOString(),data:db},null,2)],{type:'application/json'});const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='knowledge-hub-backup-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}async function importData(e){const f=e.target.files[0];if(!f)return;try{let j=JSON.parse(await f.text());if(![1,2].includes(j.version)||!j.data||!['notes','tasks','links','cards','diagrams'].every(k=>Array.isArray(j.data[k])))throw Error('Unbekanntes Format');if(!confirm('Alle aktuellen Daten durch dieses Backup ersetzen?'))return;db=j.data;for(const k of Object.keys(initial))if(!Array.isArray(db[k]))db[k]=[];save();render();alert('Import abgeschlossen')}catch(err){alert('Import fehlgeschlagen: '+err.message)}}
+function settings(){return title('Einstellungen & Export','Kontrolle über deine Informationen behalten.')+gcalSettings()+outlookSettings()+khSpotifyPanel('settings')+khIcsControls()+khCalendarArchivePanel()+trashPanel()+`<div class="panel"><h3>Lokale Datensicherung</h3><p>Ein lokales Backup sichert auch Diagramme und Handschrift. Löschen von Browserdaten kann sie entfernen. Exportiere regelmäßig eine Sicherung.</p><div class="row"><button class="primary" onclick="exportData()">JSON-Backup herunterladen</button><label class="secondary" style="cursor:pointer">JSON-Backup importieren<input type="file" accept="application/json,.json" onchange="importData(event)" style="display:none"></label></div></div><div class="panel"><h3>Cloud-Synchronisierung</h3><p>Cloud-Synchronisierung für Wissen, Aufgaben, Gewohnheiten, Links, Karteikarten und Mindmaps ist aktiviert. <strong>Diagramme bleiben lokal; Handschrift wird über privaten Supabase Storage synchronisiert</strong> und benötigen JSON-Backups. Notiz-Tags/Kategorien werden derzeit nicht synchronisiert.</p></div><div class="panel"><h3>Datenschutz</h3><p>Keine Analyse-Tracker und keine KI-Dienste. Externe Links werden nur beim Öffnen kontaktiert; die Diagrammvorschau lädt Mermaid über ein CDN.</p></div>`}function exportData(){const blob=new Blob([JSON.stringify({version:2,exportedAt:new Date().toISOString(),data:db},null,2)],{type:'application/json'});const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='knowledge-hub-backup-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}async function importData(e){const f=e.target.files[0];if(!f)return;try{let j=JSON.parse(await f.text());if(![1,2].includes(j.version)||!j.data||!['notes','tasks','links','cards','diagrams'].every(k=>Array.isArray(j.data[k])))throw Error('Unbekanntes Format');if(!confirm('Alle aktuellen Daten durch dieses Backup ersetzen?'))return;db=j.data;for(const k of Object.keys(initial))if(!Array.isArray(db[k]))db[k]=[];save();render();alert('Import abgeschlossen')}catch(err){alert('Import fehlgeschlagen: '+err.message)}}
 /* Knowledge Hub: bounded, previewed ICS snapshots. ICAL.js is bundled locally. */
 let khIcsPending=null,khIcsMessage='',khIcsBusy=false,khIcsGeneration=0;
 function khIcsSources(){return db.icsSources||[]}
@@ -11317,7 +11333,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 setInterval(()=>{if(document.visibilityState==='visible')khRefreshIfIdle();},60000);
 
 document.getElementById('loginForm').addEventListener('submit',async e=>{e.preventDefault();let b=e.target.querySelector('button');b.disabled=true;document.getElementById('loginError').textContent='';try{let f=new FormData(e.target);await cloudLogin(f.get('email'),f.get('password'))}catch(err){document.getElementById('loginError').textContent=err.message;statusText('Nicht angemeldet')}finally{b.disabled=false}});
-document.getElementById('logoutButton').addEventListener('click',()=>{clearTimeout(cloudTimer);if(cloudDirty){alert('Noch nicht synchronisierte Änderungen. Bitte zuerst eine Sicherung exportieren.');return}cloudSession=null;cloudLoaded=false;sessionStorage.removeItem(CLOUD_TOKEN_KEY);document.body.classList.add('locked');document.getElementById('logoutButton').style.display='none';document.getElementById('syncNowButton').style.display='none';statusText('Abgemeldet')});
+document.getElementById('logoutButton').addEventListener('click',()=>{clearTimeout(cloudTimer);if(cloudDirty){alert('Noch nicht synchronisierte Änderungen. Bitte zuerst eine Sicherung exportieren.');return}cloudSession=null;cloudLoaded=false;khSpotifyEpisodes=null;khSpotifyRenderEpisodes();sessionStorage.removeItem(CLOUD_TOKEN_KEY);document.body.classList.add('locked');document.getElementById('logoutButton').style.display='none';document.getElementById('syncNowButton').style.display='none';statusText('Abgemeldet')});
 (async()=>{try{let old=sessionStorage.getItem(CLOUD_TOKEN_KEY);if(old){cloudSession=JSON.parse(old);await cloudLoad()}}catch(e){cloudSession=null;sessionStorage.removeItem(CLOUD_TOKEN_KEY);statusText('Bitte anmelden')}})();
 
 
