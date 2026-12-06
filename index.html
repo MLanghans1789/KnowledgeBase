@@ -10753,7 +10753,7 @@ function khSpotifyEpisodeState(){
  if(!user)return null;
  if(khSpotifyEpisodes?.user!==user){
   khSpotifyEpisodes={
-   user,items:[],nextOffset:null,loaded:false,busy:false,loadingLibrary:false,error:'',
+   user,items:[],nextOffset:null,total:null,loaded:false,busy:false,loadingLibrary:false,error:'',
    dashboardAttempted:false,group:null,
    flags:null,flagsBusy:false,flagsError:'',week:'previous',
    history:khSpotifyReadHistory(user),importing:false,historyMessage:''
@@ -10987,7 +10987,7 @@ function khSpotifySetWeek(week){
 }
 function khSpotifySelectGroup(group){
  const state=khSpotifyEpisodeState();
- if(!state||!['new','bookmarked','started','listening'].includes(group))return;
+ if(!state||!['new','bookmarked','started','all','listening'].includes(group))return;
  state.group=page==='podcasts'&&state.group===group?null:group;
  if(page==='dashboard')go('podcasts');
  else khSpotifyRenderEpisodes();
@@ -11027,7 +11027,8 @@ function khSpotifyDashboardContent(state,preview=false){
   {id:'bookmarked',label:'Vorgemerkt',episodes:bookmarks},
   {id:'started',label:'Angefangen',episodes:started}
  ];
- const selected=groups.find(group=>group.id===state.group);
+ const selected=state.group==='all'?{id:'all',label:'Alle gespeicherten Folgen',episodes:state.items}:
+  groups.find(group=>group.id===state.group);
  const libraryStatus=state.busy||state.loadingLibrary?'Spotify-Folgen werden geladen …':
   state.error||(state.loaded&&state.nextOffset!==null?'Die Zahlen beziehen sich auf die bisher geladenen Folgen.':'');
  const groupButtons=groups.map(group=>{
@@ -11040,12 +11041,14 @@ function khSpotifyDashboardContent(state,preview=false){
  if(preview)return counts+status;
  return counts+`<div class="row">
   <button class="secondary" type="button" data-spotify-action="load" onclick="khSpotifyOpenDashboard(true)" aria-disabled="${flagsBusy||state.busy||state.loadingLibrary}">Aktualisieren</button>
+  <button class="secondary" type="button" data-spotify-action="group-all" aria-expanded="${state.group==='all'}" onclick="khSpotifySelectGroup('all')">Alle Folgen</button>
   <button class="secondary" type="button" data-spotify-action="group-listening" aria-expanded="${state.group==='listening'}" onclick="khSpotifySelectGroup('listening')">Hörzeit</button>
   ${state.nextOffset!==null&&!state.loadingLibrary?`<button class="secondary" type="button" data-spotify-action="more" onclick="khSpotifyLoadEpisodes(true)" aria-disabled="${state.busy}">Weitere Folgen laden</button>`:''}
  </div>`+status+(selected?khSpotifyGroupList(state,selected):state.group==='listening'?khSpotifyListeningPanel(state):'');
 }
 function khSpotifyGroupList(state,group){
  const isBookmark=group.id==='bookmarked';
+ const isAll=group.id==='all';
  const dateOf=episode=>(isBookmark&&episode.bookmarkedAt)||episode.savedAt;
  const sorted=[...(group.episodes||[])].sort((a,b)=>{
   const time=episode=>Date.parse(dateOf(episode))||-Infinity;
@@ -11054,19 +11057,26 @@ function khSpotifyGroupList(state,group){
  const rows=sorted.map(episode=>{
   const {id}=episode;
   const bookmarked=Boolean(state.flags?.get(id)?.bookmarked);
+  const seen=Boolean(state.flags?.get(id)?.seen);
+  const canRestoreNew=isAll&&seen&&!bookmarked&&!['played','in_progress'].includes(episode.playbackStatus);
   const date=dateOf(episode);
   const day=Number.isFinite(Date.parse(date))?khSpotifyBerlinDate.format(new Date(date)):null;
   const detail=[episode.show];
   if(day)detail.push((isBookmark&&episode.bookmarkedAt?'Vorgemerkt am ':'Gespeichert am ')+khSpotifyWeekLabel.format(new Date(day)));
+  if(isAll&&seen)detail.push('Gesichtet');
   return `<li><a href="https://open.spotify.com/episode/${encodeURIComponent(id)}" target="_blank" rel="noopener noreferrer">${esc(episode.name)}</a>
    ${detail.filter(Boolean).length?`<br><small class="muted">${esc(detail.filter(Boolean).join(' · '))}</small>`:''}
    ${state.flags?`<div class="row">
     ${group.id==='new'?`<button class="secondary" type="button" data-spotify-action="seen-${id}" onclick="khSpotifySetFlag('${id}','seen',true)" aria-disabled="${state.flagsBusy}">Als gesichtet markieren</button>`:''}
+    ${canRestoreNew?`<button class="secondary" type="button" data-spotify-action="seen-${id}" onclick="khSpotifySetFlag('${id}','seen',false)" aria-disabled="${state.flagsBusy}">Wieder als neu anzeigen</button>`:''}
     <button class="secondary" type="button" data-spotify-action="bookmark-${id}" onclick="khSpotifySetFlag('${id}','bookmarked',${!bookmarked})" aria-disabled="${state.flagsBusy}">${bookmarked?'Vormerkung entfernen':'Vormerken'}</button>
    </div>`:''}</li>`;
  }).join('');
  const empty=group.episodes&&(isBookmark||state.loaded)?'Keine Folgen in dieser Liste.':'Die Liste ist noch nicht verfügbar.';
+ const loadedCount=state.items.length;
+ const countLabel=state.total===null?`${loadedCount} Folgen geladen.`:`${loadedCount} von ${state.total} Folgen geladen.`;
  return `<section class="panel" id="khPodcastDetails"><h3>${group.label}</h3>
+  ${isAll&&state.loaded?`<p class="hint">${countLabel}</p>`:''}
   ${rows?`<ul class="kh-podcast-list">${rows}</ul>`:`<p class="hint">${empty}</p>`}</section>`;
 }
 async function khSpotifyLoadEpisodes(loadMore=false){
@@ -11101,6 +11111,7 @@ async function khSpotifyLoadEpisodes(loadMore=false){
    return true;
   });
   state.nextOffset=Number.isSafeInteger(data.nextOffset)&&data.nextOffset>offset?data.nextOffset:null;
+  state.total=Number.isSafeInteger(data.total)&&data.total>=0?data.total:loadMore?state.total:null;
   state.loaded=true;
  }catch(error){
   state.error=error instanceof TypeError?'Der Spotify-Lesedienst ist gerade nicht erreichbar.':error.message;
