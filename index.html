@@ -483,6 +483,16 @@ dialog::backdrop {background:#0009;backdrop-filter:blur(4px);}
 
 .kh-collection-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:20px}.kh-collection-heading h3{margin:0}.kh-books-hint{margin:20px 0 0}.kh-book-actions{margin-top:4px}.kh-book-actions .danger{margin-left:auto}.kh-books-table{min-width:0}.kh-books-table button{max-width:100%}
 
+
+.kh-podcast-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
+.kh-podcast-grid>.panel{min-width:0;margin:0}
+.kh-podcast-list{margin:0;padding:0;list-style:none}
+.kh-podcast-list li{overflow-wrap:anywhere}
+.kh-podcast-list li+li{margin-top:8px;padding-top:8px;border-top:1px solid currentColor}
+.kh-podcast-list .row{margin-top:5px}
+.kh-podcast-stats{display:flex;flex-wrap:wrap;gap:12px}
+.kh-podcast-stats>div{flex:1 1 180px}
+.kh-podcast-stats strong{display:block;font-size:1.75rem}
 </style></head><body class="locked"><header><div><h1>◈ Knowledge Hub</h1><small>Dein persönlicher Raum für Wissen & Ideen</small></div><div class="row"><input id="globalSearch" aria-label="Globale Suche" placeholder="⌕ Alles durchsuchen…" oninput="globalQuery=this.value;globalSearchChanged()" onkeydown="if(event.key==='Escape'){globalQuery='';go('dashboard')}" style="width:245px"><span id="cloudStatus" role="status" aria-live="polite">Nicht angemeldet</span><button class="secondary" id="syncNowButton" type="button" style="display:none" onclick="syncNow()">↻ Synchronisieren</button><button class="secondary" id="logoutButton" type="button" style="display:none">Abmelden</button></div></header><section id="cloudGate"><h2>Willkommen zurück.</h2><p class="muted">Melde dich mit deinem bestehenden Supabase-Benutzerkonto an. Neue Registrierungen sind hier nicht möglich.</p><form id="loginForm"><label>E-Mail-Adresse<input type="email" name="email" autocomplete="username" required></label><label>Passwort<input type="password" name="password" autocomplete="current-password" required></label><button class="primary">Anmelden</button><p id="loginError" role="alert" class="muted"></p></form></section><div class="layout"><nav id="nav" aria-label="Hauptnavigation"></nav><main id="main"></main></div><dialog id="khEditorDialog" class="kh-editor-dialog" aria-label="Eintrag erstellen oder bearbeiten"></dialog><script>
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
@@ -10245,7 +10255,7 @@ async function khWeatherLoad(force=false){
 setInterval(()=>{if(document.visibilityState==='visible'&&document.getElementById('khWeather'))khWeatherLoad()},60000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&document.getElementById('khWeather'))khWeatherLoad()});
 
-const KEY='knowledge-hub-v1';const initial={notes:[{id:'demo1',title:'Was ist Co-Kriging?',category:'Geostatistik',tags:'Interpolation, QGIS',content:'Co-Kriging nutzt zusätzlich zur Zielvariablen räumlich korrelierte Hilfsvariablen. Beispiel für einen Wissenseintrag.',created:'2026-10-18'}],tasks:[{id:'t1',title:'Fachartikel zu Foundation Models lesen',done:false,due:'',category:'Fernerkundung'}],links:[{id:'l1',title:'Copernicus Data Space',url:'https://dataspace.copernicus.eu',category:'Fernerkundung',notes:'Zugang zu Copernicus-Daten',kind:'Weblink'}],cards:[{id:'c1',front:'Was bedeutet Bootstrapping beim Random Forest?',back:'Ziehen von Trainingsstichproben mit Zurücklegen, für jeden Baum separat.',deck:'Machine Learning',due:'2026-10-18',interval:0,repetitions:0}],maps:[{id:'map1',title:'Meine erste Mindmap',nodes:[{id:'n1',text:'Wissensdatenbank',x:220,y:120},{id:'n2',text:'Fachartikel',x:40,y:260},{id:'n3',text:'Lernkarten',x:370,y:270}],edges:[['n1','n2'],['n1','n3']]}],books:[],sketches:[],habits:[],chartTables:[],labelPalette:[],projectRecords:[],topicRecords:[],relations:[],appointments:[],calendarArchives:[],icsSources:[],trash:[],deletedMarks:[],diagrams:[{id:'d1',title:'Beispiel: Forschungsworkflow',category:'Methoden',source:'flowchart LR\n A[Fragestellung] --> B[Daten]\n B --> C[Analyse]\n C --> D[Ergebnis]'}]};let db;try{db=JSON.parse(khStorage.getItem(KEY))||structuredClone(initial)}catch{db=structuredClone(initial)};for(const k of Object.keys(initial))if(!Array.isArray(db[k]))db[k]=[];let taskOpen=null;let noteView="graph",selectedNote=null;let page='dashboard',editId=null,showAnswer=false,cardIndex=0,search='',taskView='all',taskProject='all',cardTopic='all',cardMode='all',globalQuery='',calendarOffset=0;let calendarMode='month',calendarAnchor=new Date().toLocaleDateString('en-CA'),quickTaskDate=null;const sections=[['dashboard','⌂ Dashboard'],['tasks','☑ Aufgaben & Kalender'],['appointments','◷ Termine'],['projectRecords','◈ Projekte'],['topicRecords','◇ Themen'],['notes','▤ Wissen'],['cards','▣ Lernen'],['settings','⚙ Einstellungen']];const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const uid=()=>crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random());const today=()=>new Date().toLocaleDateString('en-CA');function save(){khStorage.setItem(KEY,JSON.stringify(db));khStorage.setItem(KEY+'-pending-sync',JSON.stringify({at:Date.now(),data:db}));scheduleCloudSave()}function go(p){page=p;editId=null;search='';window.khPendingAttachment=null;render()}function render(){khRichSelections.clear();gcalEvents=[...gcalEvents.filter(e=>e._provider!=='outlook-ics'),...khIcsDisplayEvents()];document.getElementById('nav').innerHTML=sections.map(([k,t])=>`<button class="${(page===k||(k==='notes'&&['books','podcasts'].includes(page)))?'active':''}" onclick="go('${k}')">${t}</button>`).join('');document.getElementById('main').innerHTML=({dashboard,notes,books,podcasts,projects,tasks,habits,links,cards,diagrams,maps,sketches,settings,globalResults,projectRecords,topicRecords,appointments})[page]();if(page==='maps')setupMap();if(page==='notes'&&noteView==='graph')setupNoteDrag();if(page==='sketches')setupSketch();document.getElementById('globalSearch').value=globalQuery;khShowEditorDialog();khShowCalendarDialog();if(page==='dashboard')khWeatherLoad();}function globalSearchChanged(){page='globalResults';editId=null;render();let e=document.getElementById('globalSearch');e.focus();e.setSelectionRange(e.value.length,e.value.length)}function title(t,s){return `<div class="top"><div><h2>${t}</h2><p class="muted">${s}</p></div></div>`}function empty(){return '<div class="empty">Noch keine Einträge vorhanden.</div>'}function tags(s){return String(s||'').split(',').filter(Boolean).map(t=>`<span class="pill">${esc(t.trim())}</span>`).join('')}function dashboard(){return title('Dein Knowledge Hub','Projekte, Themen, Wissen, Termine und Aufgaben an einem Ort.')+`<div class="row"><button class="primary" onclick="quickCreate()">+ Neu</button><button class="secondary" onclick="go('projectRecords')">Projekte</button><button class="secondary" onclick="go('topicRecords')">Themen</button><button class="secondary" onclick="khOpenWeekCalendar()">Kalender · Woche</button><button class="secondary" onclick="khOpenWhateverDiagram()">Diagramm „Whatever“</button><button class="secondary" onclick="go('habits')">Gewohnheiten</button></div>`+`<div class="cards">${[['Wissenseinträge',db.notes.length,'notes'],['Offene Aufgaben',db.tasks.filter(x=>!x.done&&(x.repeat||(x.repeat_weekly?'weekly':'never'))==='never').length,'tasks'],['Links & PDFs',db.links.length,'links'],['Karteikarten',db.cards.length,'cards']].map(([l,n,p])=>`<div class="metric" onclick="go('${p}')" style="cursor:pointer"><strong>${n}</strong>${l}</div>`).join('')}</div>${khWeatherPanel()}${khSpotifyPanel('dashboard')}<div class="panel"><h3>Offene Aufgaben</h3>${db.tasks.filter(x=>!x.done).slice(0,5).map(x=>`<div class="item">☐ ${esc(x.title)}</div>`).join('')||empty()}</div><div class="panel"><h3>Zu wiederholende Karteikarten</h3><p>${db.cards.filter(c=>(c.due||today())<=today()).length} Karte(n) sind heute fällig.</p><button class="primary" onclick="go('cards')">Jetzt lernen</button></div>`}function filtered(arr){return arr.filter(x=>JSON.stringify(x).toLowerCase().includes(search.toLowerCase()))}function toolbar(label){return `<div class="row"><input style="flex:1;min-width:160px" aria-label="Suche" placeholder="Sammlung durchsuchen" value="${esc(search)}" oninput="search=this.value;renderKeepFocus()"><button class="primary" onclick="editId='new';render()">+ ${label}</button></div>`}function renderKeepFocus(){const pos=document.activeElement.selectionStart;render();const e=document.querySelector('input[aria-label="Suche"]');e.focus();e.setSelectionRange(pos,pos)}function formFor(kind,fields){const x=editId==='new'?{}:db[kind].find(z=>z.id===editId)||{};return `<div class="panel"><h3>${editId==='new'?'Neu anlegen':'Bearbeiten'}</h3><form class="form" onsubmit="submitEntry(event,'${kind}')">${kind==='tasks'&&x.id?`<label class="kh-toggle"><input type="checkbox" ${x.done?'checked':''} onchange="khToggleTaskFromEditor(this)"> Als erledigt markieren</label><p class="hint">Beim Abhaken werden auch deine Änderungen im Formular gespeichert. Bei wiederkehrenden Aufgaben wird der nächste Termin gesetzt.</p>`:''}${kind==='tasks'&&x.id?khTaskPopupSubtasks(x):''}${fields.map(([name,label,type,required])=>kind==='tasks'&&name==='notes'?khRichNoteField('khTaskNotes','notes',x.notes,label):`<label>${label}${type==='textarea'?`<textarea name="${name}" ${required?'required':''}>${esc(x[name])}</textarea>`:kind==='cards'&&name==='interval'?`<input name="interval" type="number" min="0" max="36500" step="1" required value="${esc(x.interval??0)}">`:name==='repeat' ? `<select name="repeat">${[['never','Nie'],['daily','Täglich'],['weekly','Wöchentlich'],['monthly','Monatlich'],['yearly','Jährlich']].map(([v,t])=>`<option value="${v}" ${(x.repeat|| (x.repeat_weekly?'weekly':'never'))===v?'selected':''}>${t}</option>`).join('')}</select>` : `<input name="${name}" ${kind==='tasks'&&name==='category'?'list="khProjectNames"':''} type="${type||'text'}" value="${esc(kind==='tasks'&&name==='due'&&editId==='new'&&quickTaskDate?quickTaskDate:x[name])}" ${required?'required':''}>`}</label>`).join('')}<div class="row"><button class="primary">Speichern</button><button type="button" class="secondary" onclick="editId=null;render()">Abbrechen</button></div></form></div>`}function topicPicker(selectedIds=[],field='topicIds'){const ids=new Set(selectedIds);return `<fieldset class="kh-topic-picker"><legend>Themen zuordnen (mehrere möglich)</legend>${db.topicRecords.length?db.topicRecords.map(t=>`<label><input type="checkbox" name="${field}" value="${esc(t.id)}" ${ids.has(t.id)?'checked':''}> ${esc(t.title)}</label>`).join(''):'<span class="hint">Lege zunächst unter „Themen“ ein Thema an.</span>'}</fieldset>`}
+const KEY='knowledge-hub-v1';const initial={notes:[{id:'demo1',title:'Was ist Co-Kriging?',category:'Geostatistik',tags:'Interpolation, QGIS',content:'Co-Kriging nutzt zusätzlich zur Zielvariablen räumlich korrelierte Hilfsvariablen. Beispiel für einen Wissenseintrag.',created:'2026-10-18'}],tasks:[{id:'t1',title:'Fachartikel zu Foundation Models lesen',done:false,due:'',category:'Fernerkundung'}],links:[{id:'l1',title:'Copernicus Data Space',url:'https://dataspace.copernicus.eu',category:'Fernerkundung',notes:'Zugang zu Copernicus-Daten',kind:'Weblink'}],cards:[{id:'c1',front:'Was bedeutet Bootstrapping beim Random Forest?',back:'Ziehen von Trainingsstichproben mit Zurücklegen, für jeden Baum separat.',deck:'Machine Learning',due:'2026-10-18',interval:0,repetitions:0}],maps:[{id:'map1',title:'Meine erste Mindmap',nodes:[{id:'n1',text:'Wissensdatenbank',x:220,y:120},{id:'n2',text:'Fachartikel',x:40,y:260},{id:'n3',text:'Lernkarten',x:370,y:270}],edges:[['n1','n2'],['n1','n3']]}],books:[],sketches:[],habits:[],chartTables:[],labelPalette:[],projectRecords:[],topicRecords:[],relations:[],appointments:[],calendarArchives:[],icsSources:[],trash:[],deletedMarks:[],diagrams:[{id:'d1',title:'Beispiel: Forschungsworkflow',category:'Methoden',source:'flowchart LR\n A[Fragestellung] --> B[Daten]\n B --> C[Analyse]\n C --> D[Ergebnis]'}]};let db;try{db=JSON.parse(khStorage.getItem(KEY))||structuredClone(initial)}catch{db=structuredClone(initial)};for(const k of Object.keys(initial))if(!Array.isArray(db[k]))db[k]=[];let taskOpen=null;let noteView="graph",selectedNote=null;let page='dashboard',editId=null,showAnswer=false,cardIndex=0,search='',taskView='all',taskProject='all',cardTopic='all',cardMode='all',globalQuery='',calendarOffset=0;let calendarMode='month',calendarAnchor=new Date().toLocaleDateString('en-CA'),quickTaskDate=null;const sections=[['dashboard','⌂ Dashboard'],['tasks','☑ Aufgaben & Kalender'],['appointments','◷ Termine'],['projectRecords','◈ Projekte'],['topicRecords','◇ Themen'],['notes','▤ Wissen'],['cards','▣ Lernen'],['settings','⚙ Einstellungen']];const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const uid=()=>crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random());const today=()=>new Date().toLocaleDateString('en-CA');function save(){khStorage.setItem(KEY,JSON.stringify(db));khStorage.setItem(KEY+'-pending-sync',JSON.stringify({at:Date.now(),data:db}));scheduleCloudSave()}function go(p){page=p;editId=null;search='';window.khPendingAttachment=null;render();if(p==='podcasts')khSpotifyOpenDashboard()}function render(){khRichSelections.clear();gcalEvents=[...gcalEvents.filter(e=>e._provider!=='outlook-ics'),...khIcsDisplayEvents()];document.getElementById('nav').innerHTML=sections.map(([k,t])=>`<button class="${(page===k||(k==='notes'&&['books','podcasts'].includes(page)))?'active':''}" onclick="go('${k}')">${t}</button>`).join('');document.getElementById('main').innerHTML=({dashboard,notes,books,podcasts,projects,tasks,habits,links,cards,diagrams,maps,sketches,settings,globalResults,projectRecords,topicRecords,appointments})[page]();if(page==='maps')setupMap();if(page==='notes'&&noteView==='graph')setupNoteDrag();if(page==='sketches')setupSketch();document.getElementById('globalSearch').value=globalQuery;khShowEditorDialog();khShowCalendarDialog();if(page==='dashboard')khWeatherLoad();}function globalSearchChanged(){page='globalResults';editId=null;render();let e=document.getElementById('globalSearch');e.focus();e.setSelectionRange(e.value.length,e.value.length)}function title(t,s){return `<div class="top"><div><h2>${t}</h2><p class="muted">${s}</p></div></div>`}function empty(){return '<div class="empty">Noch keine Einträge vorhanden.</div>'}function tags(s){return String(s||'').split(',').filter(Boolean).map(t=>`<span class="pill">${esc(t.trim())}</span>`).join('')}function dashboard(){return title('Dein Knowledge Hub','Projekte, Themen, Wissen, Termine und Aufgaben an einem Ort.')+`<div class="row"><button class="primary" onclick="quickCreate()">+ Neu</button><button class="secondary" onclick="go('projectRecords')">Projekte</button><button class="secondary" onclick="go('topicRecords')">Themen</button><button class="secondary" onclick="khOpenWeekCalendar()">Kalender · Woche</button><button class="secondary" onclick="khOpenWhateverDiagram()">Diagramm „Whatever“</button><button class="secondary" onclick="go('habits')">Gewohnheiten</button></div>`+`<div class="cards">${[['Wissenseinträge',db.notes.length,'notes'],['Offene Aufgaben',db.tasks.filter(x=>!x.done&&(x.repeat||(x.repeat_weekly?'weekly':'never'))==='never').length,'tasks'],['Links & PDFs',db.links.length,'links'],['Karteikarten',db.cards.length,'cards']].map(([l,n,p])=>`<div class="metric" onclick="go('${p}')" style="cursor:pointer"><strong>${n}</strong>${l}</div>`).join('')}</div>${khWeatherPanel()}${khSpotifyPanel('dashboard')}<div class="panel"><h3>Offene Aufgaben</h3>${db.tasks.filter(x=>!x.done).slice(0,5).map(x=>`<div class="item">☐ ${esc(x.title)}</div>`).join('')||empty()}</div><div class="panel"><h3>Zu wiederholende Karteikarten</h3><p>${db.cards.filter(c=>(c.due||today())<=today()).length} Karte(n) sind heute fällig.</p><button class="primary" onclick="go('cards')">Jetzt lernen</button></div>`}function filtered(arr){return arr.filter(x=>JSON.stringify(x).toLowerCase().includes(search.toLowerCase()))}function toolbar(label){return `<div class="row"><input style="flex:1;min-width:160px" aria-label="Suche" placeholder="Sammlung durchsuchen" value="${esc(search)}" oninput="search=this.value;renderKeepFocus()"><button class="primary" onclick="editId='new';render()">+ ${label}</button></div>`}function renderKeepFocus(){const pos=document.activeElement.selectionStart;render();const e=document.querySelector('input[aria-label="Suche"]');e.focus();e.setSelectionRange(pos,pos)}function formFor(kind,fields){const x=editId==='new'?{}:db[kind].find(z=>z.id===editId)||{};return `<div class="panel"><h3>${editId==='new'?'Neu anlegen':'Bearbeiten'}</h3><form class="form" onsubmit="submitEntry(event,'${kind}')">${kind==='tasks'&&x.id?`<label class="kh-toggle"><input type="checkbox" ${x.done?'checked':''} onchange="khToggleTaskFromEditor(this)"> Als erledigt markieren</label><p class="hint">Beim Abhaken werden auch deine Änderungen im Formular gespeichert. Bei wiederkehrenden Aufgaben wird der nächste Termin gesetzt.</p>`:''}${kind==='tasks'&&x.id?khTaskPopupSubtasks(x):''}${fields.map(([name,label,type,required])=>kind==='tasks'&&name==='notes'?khRichNoteField('khTaskNotes','notes',x.notes,label):`<label>${label}${type==='textarea'?`<textarea name="${name}" ${required?'required':''}>${esc(x[name])}</textarea>`:kind==='cards'&&name==='interval'?`<input name="interval" type="number" min="0" max="36500" step="1" required value="${esc(x.interval??0)}">`:name==='repeat' ? `<select name="repeat">${[['never','Nie'],['daily','Täglich'],['weekly','Wöchentlich'],['monthly','Monatlich'],['yearly','Jährlich']].map(([v,t])=>`<option value="${v}" ${(x.repeat|| (x.repeat_weekly?'weekly':'never'))===v?'selected':''}>${t}</option>`).join('')}</select>` : `<input name="${name}" ${kind==='tasks'&&name==='category'?'list="khProjectNames"':''} type="${type||'text'}" value="${esc(kind==='tasks'&&name==='due'&&editId==='new'&&quickTaskDate?quickTaskDate:x[name])}" ${required?'required':''}>`}</label>`).join('')}<div class="row"><button class="primary">Speichern</button><button type="button" class="secondary" onclick="editId=null;render()">Abbrechen</button></div></form></div>`}function topicPicker(selectedIds=[],field='topicIds'){const ids=new Set(selectedIds);return `<fieldset class="kh-topic-picker"><legend>Themen zuordnen (mehrere möglich)</legend>${db.topicRecords.length?db.topicRecords.map(t=>`<label><input type="checkbox" name="${field}" value="${esc(t.id)}" ${ids.has(t.id)?'checked':''}> ${esc(t.title)}</label>`).join(''):'<span class="hint">Lege zunächst unter „Themen“ ein Thema an.</span>'}</fieldset>`}
 function noteTopicIds(id){const n=db.notes.find(x=>x.id===id);return [...new Set([...(n?.topicIds||[]),...relatedTo('notes',id,'topicRecords').map(x=>x.id)])]}
 function khCleanNoteHtml(html){const doc=new DOMParser().parseFromString(String(html||''),'text/html');const root=doc.body;const allowed=new Set(['DIV','P','BR','B','STRONG','I','EM','U','UL','OL','LI','H2','H3','H4','SPAN']);function clean(node){if(node.nodeType===3)return document.createTextNode(node.textContent||'');if(node.nodeType!==1||['SCRIPT','STYLE','IFRAME','OBJECT','SVG','MATH'].includes(node.tagName))return document.createTextNode('');const tag=allowed.has(node.tagName)?node.tagName.toLowerCase():'span';const out=document.createElement(tag);if(node.style.color||node.tagName==='FONT'&&node.getAttribute('color')){const c=node.style.color||node.getAttribute('color');if(/^(#[0-9a-f]{3,8}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))$/i.test(c))out.style.color=c}for(const child of node.childNodes)out.appendChild(clean(child));return out}const safe=document.createElement('div');for(const child of root.childNodes)safe.appendChild(clean(child));return safe.innerHTML}
 function khNoteDisplay(value){const v=String(value||'');return /<\/?(?:div|p|br|b|strong|i|em|u|ul|ol|li|h[234]|span|font)\b/i.test(v)?khCleanNoteHtml(v):esc(v).replace(/\n/g,'<br>')}
@@ -10741,7 +10751,11 @@ function khSpotifyEpisodeState(){
  const user=cloudSession?.user?.id|| (cloudSession && khSyncUser);
  if(!user)return null;
  if(khSpotifyEpisodes?.user!==user){
-  khSpotifyEpisodes={user,items:[],nextOffset:null,loaded:false,busy:false,error:''};
+  khSpotifyEpisodes={
+   user,items:[],nextOffset:null,loaded:false,busy:false,loadingLibrary:false,error:'',
+   flags:null,flagsBusy:false,flagsError:'',week:'previous',
+   history:khSpotifyReadHistory(user),importing:false,historyMessage:''
+  };
  }
  return khSpotifyEpisodes;
 }
@@ -10751,6 +10765,9 @@ function podcasts(){
   khSpotifyPanel('podcasts');
 }
 function khSpotifyPanel(view){
+ if(view==='podcasts'){
+  return `<div id="khSpotifyEpisodePanel" data-view="podcasts">${khSpotifyDashboardContent(khSpotifyEpisodeState())}</div>`;
+ }
  const heading=view==='dashboard'?'Podcasts':'Spotify · Gespeicherte Folgen';
  return `<section class="panel" aria-labelledby="khSpotifyHeading">
   <h3 id="khSpotifyHeading">${heading}</h3>
@@ -10792,8 +10809,248 @@ function khSpotifyRenderEpisodes(){
  const panel=document.getElementById('khSpotifyEpisodePanel');
  if(!panel)return;
  const action=panel.contains(document.activeElement)?document.activeElement.dataset.spotifyAction:null;
- panel.innerHTML=khSpotifyEpisodeContent(panel.dataset.view);
+ panel.innerHTML=panel.dataset.view==='podcasts'
+  ? khSpotifyDashboardContent(khSpotifyEpisodeState())
+  : khSpotifyEpisodeContent(panel.dataset.view);
  if(action)(panel.querySelector('[data-spotify-action="'+action+'"]')||panel.querySelector('[data-spotify-action="load"]'))?.focus();
+}
+async function khSpotifyOpenDashboard(reload=false){
+ const state=khSpotifyEpisodeState();
+ if(!state||state.flagsBusy||state.busy||state.loadingLibrary)return;
+ if(reload||!state.flags){
+  state.flagsBusy=true;
+  state.flagsError='';
+  khSpotifyRenderEpisodes();
+  try{
+   await ensureToken();
+   const flags=new Map();
+   let after='';
+   for(;;){
+    if(khSpotifyEpisodeState()!==state)return;
+    const query=new URLSearchParams({
+     select:'episode_id,seen,bookmarked',user_id:'eq.'+state.user,
+     order:'episode_id.asc',limit:'200'
+    });
+    if(after)query.set('episode_id','gt.'+after);
+    const rows=await cloudRequest('/rest/v1/kh_spotify_episode_flags?'+query,{cache:'no-store'});
+    if(!Array.isArray(rows))throw Error();
+    for(const row of rows)flags.set(row.episode_id,row);
+    if(rows.length<200)break;
+    after=rows.at(-1).episode_id;
+   }
+   if(khSpotifyEpisodeState()===state)state.flags=flags;
+  }catch(error){
+   state.flagsError=/^404\b/.test(error.message)
+    ? 'Die Supabase-Tabelle für Sichtungen und Vormerkungen fehlt.'
+    : 'Sichtungen und Vormerkungen konnten nicht geladen werden.';
+  }finally{
+   state.flagsBusy=false;
+   if(khSpotifyEpisodeState()===state)khSpotifyRenderEpisodes();
+  }
+ }
+ if(khSpotifyEpisodeState()!==state||page!=='podcasts')return;
+ state.loadingLibrary=true;
+ try{
+  if(reload||!state.loaded)await khSpotifyLoadEpisodes();
+  while(khSpotifyEpisodeState()===state&&page==='podcasts'&&state.nextOffset!==null&&!state.error){
+   await khSpotifyLoadEpisodes(true);
+  }
+ }finally{
+  state.loadingLibrary=false;
+  if(khSpotifyEpisodeState()===state)khSpotifyRenderEpisodes();
+ }
+}
+async function khSpotifySetFlag(id,flag,value){
+ const state=khSpotifyEpisodeState();
+ if(!state?.flags||state.flagsBusy)return;
+ state.flagsBusy=true;
+ state.flagsError='';
+ khSpotifyRenderEpisodes();
+ try{
+  await ensureToken();
+  if(khSpotifyEpisodeState()!==state)return;
+  const rows=await cloudRequest('/rest/v1/rpc/kh_spotify_set_episode_flag',{
+   method:'POST',body:JSON.stringify({p_episode_id:id,p_flag:flag,p_value:value})
+  });
+  const row=rows?.[0];
+  if(row?.episode_id!==id)throw Error();
+  if(khSpotifyEpisodeState()===state)state.flags.set(id,row);
+ }catch{
+  state.flagsError='Die Änderung konnte nicht bestätigt werden. Lade das Dashboard erneut.';
+ }finally{
+  state.flagsBusy=false;
+  if(khSpotifyEpisodeState()===state)khSpotifyRenderEpisodes();
+ }
+}
+const khSpotifyBerlinDate=new Intl.DateTimeFormat('sv-SE',{
+ timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'
+});
+const khSpotifyWeekLabel=new Intl.DateTimeFormat('de-DE',{timeZone:'UTC',dateStyle:'short'});
+function khSpotifyWeeks(now=new Date()){
+ const day=new Date(khSpotifyBerlinDate.format(now)+'T00:00:00Z');
+ const dayMs=86400000;
+ const wednesday=day.getTime()-((day.getUTCDay()+4)%7)*dayMs;
+ const week=start=>({
+  start:new Date(start).toISOString().slice(0,10),
+  end:new Date(start+7*dayMs).toISOString().slice(0,10),
+  label:khSpotifyWeekLabel.format(new Date(start))+' – '+khSpotifyWeekLabel.format(new Date(start+6*dayMs))
+ });
+ return {previous:week(wednesday-7*dayMs),current:week(wednesday)};
+}
+function khSpotifyHistoryKey(user){
+ return 'kh-spotify-podcast-history-v1:'+user;
+}
+function khSpotifyReadHistory(user){
+ try{
+  const saved=JSON.parse(localStorage.getItem(khSpotifyHistoryKey(user)));
+  if(Array.isArray(saved?.events)&&Number.isFinite(saved.importedAt)){
+   saved.events=saved.events.filter(event=>/^[A-Za-z0-9]{22}$/.test(event?.id||'')&&
+    Number.isFinite(event.playedAt)&&Number.isSafeInteger(event.duration)&&event.duration>0);
+   return saved;
+  }
+ }catch{}
+ return {events:[],importedAt:null};
+}
+function khSpotifyHistoryEvent(record){
+ const id=typeof record?.spotify_episode_uri==='string'&&/^spotify:episode:([A-Za-z0-9]{22})$/.exec(record.spotify_episode_uri)?.[1];
+ const playedAt=typeof record?.ts==='string'&&Date.parse(record.ts);
+ const duration=record?.ms_played;
+ if(!id||!Number.isFinite(playedAt)||!Number.isSafeInteger(duration)||duration<=0)return null;
+ return {
+  id,playedAt,duration,
+  name:typeof record.episode_name==='string'?record.episode_name:'Podcastfolge',
+  show:typeof record.episode_show_name==='string'?record.episode_show_name:''
+ };
+}
+async function khSpotifyImportHistory(input){
+ const state=khSpotifyEpisodeState();
+ if(!state||state.importing||!input.files?.length)return;
+ const files=Array.from(input.files);
+ state.importing=true;
+ state.historyMessage='';
+ khSpotifyRenderEpisodes();
+ try{
+  const now=new Date();
+  const weeks=khSpotifyWeeks(now);
+  const events=new Map();
+  let through=state.history.through||null;
+  const add=event=>{
+   const localDay=khSpotifyBerlinDate.format(event.playedAt);
+   if(localDay<weeks.previous.start||localDay>=weeks.current.end||event.playedAt>now.getTime())return;
+   events.set([event.id,event.playedAt,event.duration].join(':'),event);
+  };
+  for(const event of state.history.events)add(event);
+  for(const file of files){
+   let records;
+   try{records=JSON.parse((await file.text()).replace(/^\uFEFF/,''));}catch{throw Error('Eine Datei enthält kein gültiges JSON.');}
+   if(!Array.isArray(records)||!records.some(record=>typeof record?.ts==='string'&&'ms_played' in record&&'spotify_episode_uri' in record)){
+    throw Error('Bitte die JSON-Dateien aus dem erweiterten Spotify-Streaming-Verlauf auswählen.');
+   }
+   for(const record of records){
+    const time=typeof record?.ts==='string'&&Date.parse(record.ts);
+    if(Number.isFinite(time)&&time<=now.getTime()&&(!through||time>through))through=time;
+    const event=khSpotifyHistoryEvent(record);
+    if(event)add(event);
+   }
+  }
+  if(khSpotifyEpisodeState()!==state)return;
+  const history={events:[...events.values()],importedAt:now.getTime(),through};
+  try{
+   localStorage.setItem(khSpotifyHistoryKey(state.user),JSON.stringify(history));
+   state.historyMessage='Hörverlauf importiert.';
+  }catch{
+   state.historyMessage='Hörverlauf importiert. Er konnte nur in diesem Tab behalten werden.';
+  }
+  state.history=history;
+ }catch(error){
+  state.historyMessage=error.message;
+ }finally{
+  state.importing=false;
+  if(khSpotifyEpisodeState()===state)khSpotifyRenderEpisodes();
+ }
+}
+function khSpotifyWeeklyListening(history,week){
+ const episodes=new Map();
+ let duration=0;
+ for(const event of history.events){
+  const day=khSpotifyBerlinDate.format(event.playedAt);
+  if(day<week.start||day>=week.end)continue;
+  duration+=event.duration;
+  const previous=episodes.get(event.id);
+  const latest=!previous||event.playedAt>=previous.playedAt?event:previous;
+  episodes.set(event.id,{...latest,duration:(previous?.duration||0)+event.duration});
+ }
+ return {duration,episodes:[...episodes.values()].sort((a,b)=>b.playedAt-a.playedAt)};
+}
+function khSpotifyListeningTime(duration){
+ const seconds=Math.floor(duration/1000);
+ const minutes=Math.floor(seconds/60);
+ if(!minutes&&duration>0)return seconds?seconds+' Sek.':'< 1 Sek.';
+ return minutes>=60?Math.floor(minutes/60)+' Std. '+(minutes%60)+' Min.':minutes+' Min.';
+}
+function khSpotifySetWeek(week){
+ const state=khSpotifyEpisodeState();
+ if(!state||!['previous','current'].includes(week))return;
+ state.week=week;
+ khSpotifyRenderEpisodes();
+}
+function khSpotifyDashboardContent(state){
+ if(!state)return '<p class="hint">Bitte im Knowledge Hub anmelden.</p>';
+ const {flags,flagsBusy,flagsError,history}=state;
+ const {previous,current}=khSpotifyWeeks();
+ const week=state.week==='current'?current:previous;
+ const listening=khSpotifyWeeklyListening(history,week);
+ const exportDay=history.through?khSpotifyBerlinDate.format(history.through):null;
+ const hasWeekData=Boolean(exportDay&&exportDay>=week.start);
+ const seen=episode=>Boolean(flags?.get(episode.id)?.seen);
+ const bookmarked=episode=>Boolean(flags?.get(episode.id)?.bookmarked);
+ const started=state.items.filter(episode=>episode.playbackStatus==='in_progress');
+ const unstarted=state.items.filter(episode=>!['played','in_progress'].includes(episode.playbackStatus));
+ const fresh=flags?unstarted.filter(episode=>!seen(episode)):[];
+ const reviewed=flags?unstarted.filter(episode=>seen(episode)&&!bookmarked(episode)):[];
+ const byId=new Map(state.items.map(episode=>[episode.id,episode]));
+ const bookmarks=flags?[...flags.values()].filter(flag=>flag.bookmarked)
+  .map(flag=>byId.get(flag.episode_id)||{id:flag.episode_id,name:'Vorgemerkte Folge in Spotify öffnen'}):[];
+ const flagHint=flags?'':flagsBusy?'Wird geladen …':'Sichtungen und Vormerkungen sind noch nicht verfügbar.';
+ const episodeLink=episode=>`<a href="https://open.spotify.com/episode/${encodeURIComponent(episode.id)}" target="_blank" rel="noopener noreferrer">${esc(episode.name)}</a>${episode.show?` <small class="muted">· ${esc(episode.show)}</small>`:''}`;
+ const episodeRow=episode=>{
+  const {id}=episode;
+  return `<li>${episodeLink(episode)}${flags?`<div class="row">
+   ${!seen(episode)?`<button class="secondary" type="button" data-spotify-action="seen-${id}" onclick="khSpotifySetFlag('${id}','seen',true)" aria-disabled="${flagsBusy}">Als gesichtet markieren</button>`:''}
+   <button class="secondary" type="button" data-spotify-action="bookmark-${id}" onclick="khSpotifySetFlag('${id}','bookmarked',${!bookmarked(episode)})" aria-disabled="${flagsBusy}">${bookmarked(episode)?'Vormerkung entfernen':'Vormerken'}</button>
+  </div>`:''}</li>`;
+ };
+ const list=(items,renderRow,emptyText)=>items.length
+  ? `<ul class="kh-podcast-list">${items.map(renderRow).join('')}</ul>`
+  : `<p class="hint">${esc(emptyText)}</p>`;
+ const libraryStatus=state.busy||state.loadingLibrary?'Spotify-Folgen werden geladen …':
+  state.error||(state.loaded&&state.nextOffset!==null?'Weitere gespeicherte Folgen verfügbar.':'');
+ return `<section class="panel">
+  <h3>Hörwoche · ${week.label}</h3>
+  <div class="row">
+   <button class="secondary" type="button" data-spotify-action="week-previous" aria-pressed="${state.week==='previous'}" onclick="khSpotifySetWeek('previous')">Letzte abgeschlossene Woche</button>
+   <button class="secondary" type="button" data-spotify-action="week-current" aria-pressed="${state.week==='current'}" onclick="khSpotifySetWeek('current')">Laufende Woche</button>
+  </div>
+  <div class="kh-podcast-stats"><div><strong>${hasWeekData?esc(khSpotifyListeningTime(listening.duration)):'–'}</strong>Hörzeit</div>
+   <div><strong>${hasWeekData?listening.episodes.length:'–'}</strong>Gehörte Folgen</div></div>
+  <p class="hint">Mittwoch bis Dienstag · Berliner Zeit · Daten aus deinem Spotify-Export</p>
+  ${exportDay?`<p class="hint">Letzter Eintrag im Import am ${khSpotifyWeekLabel.format(new Date(exportDay))}.</p>`:''}
+  <label>Spotify-Hörverlauf importieren <input type="file" accept=".json,application/json" multiple onchange="khSpotifyImportHistory(this)" ${state.importing?'disabled':''}></label>
+  <p class="hint">Wähle die JSON-Dateien aus dem <a href="https://www.spotify.com/account/privacy/" target="_blank" rel="noopener noreferrer">erweiterten Spotify-Streaming-Verlauf</a>. Die Hörstatistik bleibt in diesem Browser.</p>
+  <p role="status">${esc(state.importing?'Hörverlauf wird importiert …':state.historyMessage)}</p>
+ </section>
+ <div class="row">
+  <button class="secondary" type="button" data-spotify-action="load" onclick="khSpotifyOpenDashboard(true)" aria-disabled="${flagsBusy||state.busy||state.loadingLibrary}">Podcast-Dashboard aktualisieren</button>
+  ${state.nextOffset!==null&&!state.loadingLibrary?`<button class="secondary" type="button" data-spotify-action="more" onclick="khSpotifyLoadEpisodes(true)" aria-disabled="${state.busy}">Weitere Folgen laden</button>`:''}
+ </div>
+ <p role="status">${esc([libraryStatus,flagsError].filter(Boolean).join(' '))}</p>
+ <div class="kh-podcast-grid">
+  <section class="panel"><h3>Neu · noch nicht gesichtet</h3>${list(fresh,episodeRow,flagHint||(state.loaded?'Keine ungesichteten Folgen in der geladenen Liste.':'Spotify-Folgen laden, um die Liste zu sehen.'))}</section>
+  <section class="panel"><h3>Vorgemerkt</h3>${list(bookmarks,episodeRow,flagHint||'Keine Folgen vorgemerkt.')}</section>
+  <section class="panel"><h3>Angefangen</h3>${list(started,episodeRow,state.loaded?'Keine angefangenen Folgen in der geladenen Liste.':'Spotify-Folgen laden, um die Liste zu sehen.')}</section>
+  <section class="panel"><h3>In dieser Hörwoche gehört</h3>${list(listening.episodes,episode=>`<li>${episodeLink(episode)} <small>· ${esc(khSpotifyListeningTime(episode.duration))}</small></li>`,history.importedAt?'Keine Hörereignisse für diese Woche im Import.':'Importiere den Spotify-Hörverlauf, um gehörte Folgen zu sehen.')}</section>
+ </div>
+ ${reviewed.length?`<details class="panel"><summary>Gesichtete Folgen (${reviewed.length})</summary>${list(reviewed,episodeRow,'')}</details>`:''}`;
 }
 async function khSpotifyLoadEpisodes(loadMore=false){
  const state=khSpotifyEpisodeState();
