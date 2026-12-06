@@ -10753,7 +10753,7 @@ function khSpotifyEpisodeState(){
  if(!user)return null;
  if(khSpotifyEpisodes?.user!==user){
   khSpotifyEpisodes={
-   user,items:[],nextOffset:null,total:null,loaded:false,busy:false,loadingLibrary:false,error:'',
+   user,items:[],nextOffset:null,nextIsProbe:false,total:null,loaded:false,busy:false,loadingLibrary:false,error:'',
    dashboardAttempted:false,group:null,
    flags:null,flagsBusy:false,flagsError:'',week:'previous',
    history:khSpotifyReadHistory(user),importing:false,historyMessage:''
@@ -10815,7 +10815,7 @@ function khSpotifyRenderEpisodes(){
   : khSpotifyEpisodeContent(panel.dataset.view);
  if(action)(panel.querySelector('[data-spotify-action="'+action+'"]')||panel.querySelector('[data-spotify-action="load"]'))?.focus();
 }
-async function khSpotifyOpenDashboard(reload=false){
+async function khSpotifyOpenDashboard(reload=false,resume=false){
  const state=khSpotifyEpisodeState();
  if(!state||state.flagsBusy||state.busy||state.loadingLibrary)return;
  state.dashboardAttempted=true;
@@ -10854,6 +10854,7 @@ async function khSpotifyOpenDashboard(reload=false){
  state.loadingLibrary=true;
  try{
   if(reload||!state.loaded)await khSpotifyLoadEpisodes();
+  else if(resume&&state.nextOffset!==null)await khSpotifyLoadEpisodes(true);
   while(khSpotifyEpisodeState()===state&&['podcasts','dashboard'].includes(page)&&state.nextOffset!==null&&!state.error){
    await khSpotifyLoadEpisodes(true);
   }
@@ -11029,8 +11030,10 @@ function khSpotifyDashboardContent(state,preview=false){
  ];
  const selected=state.group==='all'?{id:'all',label:'Alle gespeicherten Folgen',episodes:state.items}:
   groups.find(group=>group.id===state.group);
+ const incomplete=state.loaded&&state.total!==null&&state.items.length<state.total;
  const libraryStatus=state.busy||state.loadingLibrary?'Spotify-Folgen werden geladen …':
-  state.error||(state.loaded&&state.nextOffset!==null?'Die Zahlen beziehen sich auf die bisher geladenen Folgen.':'');
+  state.error||(incomplete?'Spotify meldet weitere Folgen. Bisher wurde nur ein Teil geladen.':
+   state.loaded&&state.nextOffset!==null?'Die Zahlen beziehen sich auf die bisher geladenen Folgen.':'');
  const groupButtons=groups.map(group=>{
   const count=group.episodes&&(group.id==='bookmarked'||state.loaded)?group.episodes.length:'–';
   return `<button class="metric" type="button" data-spotify-action="group-${group.id}"
@@ -11043,7 +11046,7 @@ function khSpotifyDashboardContent(state,preview=false){
   <button class="secondary" type="button" data-spotify-action="load" onclick="khSpotifyOpenDashboard(true)" aria-disabled="${flagsBusy||state.busy||state.loadingLibrary}">Aktualisieren</button>
   <button class="secondary" type="button" data-spotify-action="group-all" aria-expanded="${state.group==='all'}" onclick="khSpotifySelectGroup('all')">Alle Folgen</button>
   <button class="secondary" type="button" data-spotify-action="group-listening" aria-expanded="${state.group==='listening'}" onclick="khSpotifySelectGroup('listening')">Hörzeit</button>
-  ${state.nextOffset!==null&&!state.loadingLibrary?`<button class="secondary" type="button" data-spotify-action="more" onclick="khSpotifyLoadEpisodes(true)" aria-disabled="${state.busy}">Weitere Folgen laden</button>`:''}
+  ${state.nextOffset!==null&&!state.loadingLibrary?`<button class="secondary" type="button" data-spotify-action="more" onclick="khSpotifyOpenDashboard(false,true)" aria-disabled="${state.busy}">${state.error?'Abruf fortsetzen':'Weitere Folgen laden'}</button>`:''}
  </div>`+status+(selected?khSpotifyGroupList(state,selected):state.group==='listening'?khSpotifyListeningPanel(state):'');
 }
 function khSpotifyGroupList(state,group){
@@ -11074,7 +11077,9 @@ function khSpotifyGroupList(state,group){
  }).join('');
  const empty=group.episodes&&(isBookmark||state.loaded)?'Keine Folgen in dieser Liste.':'Die Liste ist noch nicht verfügbar.';
  const loadedCount=state.items.length;
- const countLabel=state.total===null?`${loadedCount} Folgen geladen.`:`${loadedCount} von ${state.total} Folgen geladen.`;
+ const countLabel=state.total===null?`${loadedCount} Folgen geladen.`:
+  loadedCount>state.total?`${loadedCount} Folgen geladen. Spotify meldet ${state.total}.`:
+  `${loadedCount} von ${state.total} Folgen geladen.`;
  return `<section class="panel" id="khPodcastDetails"><h3>${group.label}</h3>
   ${isAll&&state.loaded?`<p class="hint">${countLabel}</p>`:''}
   ${rows?`<ul class="kh-podcast-list">${rows}</ul>`:`<p class="hint">${empty}</p>`}</section>`;
@@ -11083,6 +11088,7 @@ async function khSpotifyLoadEpisodes(loadMore=false){
  const state=khSpotifyEpisodeState();
  if(!state||state.busy||(loadMore&&state.nextOffset===null))return;
  const offset=loadMore?state.nextOffset:0;
+ const optionalProbe=loadMore&&state.nextIsProbe;
  state.busy=true;
  state.error='';
  khSpotifyRenderEpisodes();
@@ -11090,9 +11096,26 @@ async function khSpotifyLoadEpisodes(loadMore=false){
   await ensureToken();
   if(khSpotifyEpisodeState()!==state)return;
   const query=new URLSearchParams({offset:String(offset)});
-  const response=await fetch(CLOUD_URL+'/functions/v1/spotify-episodes?'+query,{
-   method:'GET',headers:cloudHeaders(),cache:'no-store',redirect:'error'
-  });
+  let response;
+  const retryableStatuses=[502,503,504];
+  for(let attempt=0;attempt<3;attempt++){
+   if(khSpotifyEpisodeState()!==state)return;
+   response=await fetch(CLOUD_URL+'/functions/v1/spotify-episodes?'+query,{
+    method:'GET',headers:cloudHeaders(),cache:'no-store',redirect:'error'
+   });
+   if(!retryableStatuses.includes(response.status)||attempt===2)break;
+   await new Promise(resolve=>setTimeout(resolve,350*2**attempt));
+  }
+  if(retryableStatuses.includes(response.status)){
+   if(optionalProbe){
+    state.nextOffset=null;
+    state.nextIsProbe=false;
+    return;
+   }
+   if(loadMore){
+    throw Error('Weitere Folgen konnten gerade nicht geladen werden. Die bisher geladenen Folgen bleiben sichtbar.');
+   }
+  }
   if(response.status===401)throw Error('Bitte erneut im Knowledge Hub anmelden.');
   if(response.status===404)throw Error('Die Verbindung zum Spotify-Lesedienst ist noch nicht eingerichtet.');
   if(response.status===409)throw Error('Bitte Spotify in den Einstellungen verbinden oder die Verbindung erneuern.');
@@ -11104,14 +11127,30 @@ async function khSpotifyLoadEpisodes(loadMore=false){
   if(khSpotifyEpisodeState()!==state)return;
   if(!Array.isArray(data?.items))throw Error('Der Spotify-Lesedienst hat keine gültige Folgenliste zurückgegeben.');
   const items=data.items.filter(episode=>typeof episode?.id==='string'&&/^[a-zA-Z0-9]{22}$/.test(episode.id)&&typeof episode.name==='string');
+  const previousCount=loadMore?state.items.length:0;
   const seen=new Set();
   state.items=(loadMore?[...state.items,...items]:items).filter(episode=>{
    if(seen.has(episode.id))return false;
    seen.add(episode.id);
    return true;
   });
-  state.nextOffset=Number.isSafeInteger(data.nextOffset)&&data.nextOffset>offset?data.nextOffset:null;
-  state.total=Number.isSafeInteger(data.total)&&data.total>=0?data.total:loadMore?state.total:null;
+  const reportedTotal=Number.isSafeInteger(data.total)&&data.total>=0?data.total:null;
+  state.total=loadMore
+   ? reportedTotal===null?state.total:Math.max(state.total??0,reportedTotal)
+   : reportedTotal;
+  const suppliedNext=Number.isSafeInteger(data.nextOffset)&&data.nextOffset>offset?data.nextOffset:null;
+  const advanced=state.items.length>previousCount;
+  // The existing service requests 20 entries per page. Probe after a full
+  // terminal page, or if Spotify reports that there are still more entries.
+  const pageSize=20;
+  const fallbackNext=data.items.length>=pageSize||(state.total!==null&&offset+pageSize<state.total)
+   ? offset+pageSize : null;
+  state.nextOffset=advanced?(suppliedNext??fallbackNext):null;
+  state.nextIsProbe=state.nextOffset!==null&&suppliedNext===null&&
+   state.total!==null&&state.items.length>=state.total;
+  if(loadMore&&!advanced&&data.items.length){
+   state.error='Spotify hat auf der nächsten Seite nur bereits geladene Folgen geliefert.';
+  }
   state.loaded=true;
  }catch(error){
   state.error=error instanceof TypeError?'Der Spotify-Lesedienst ist gerade nicht erreichbar.':error.message;
